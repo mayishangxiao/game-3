@@ -22,6 +22,7 @@ profile*/
 # 例外：引导层两按钮 / 标题页按钮 / 小兵越界 / 炮火特效的专项探针是源码（判据写在文件里），其余 _cdp 脚本与输出仍忽略
 !tools/_cdp/
 tools/_cdp/*
+!tools/_cdp/intro-bg.mjs
 !tools/_cdp/gate-buttons.mjs
 !tools/_cdp/title-menu.mjs
 !tools/_cdp/enemy-bounds.mjs
@@ -36,6 +37,8 @@ tools/_cdp/*/
 !tools/_cdp/tp-defeat.mjs
 # 地图与远景背景实拍探针（v1.3 起带虎门对照组，防止城破之战新背景串场）
 !tools/_cdp/tp-maps.mjs
+# 门洞对位实测探针（v3.5：偏移 0/±2/±8px 各推 40 帧，判据是 dy 是否跨过 1 格）
+!tools/_cdp/gate-pass.mjs
 # 装备存在感回归探针（v1.5：换装差值 / 强化禁用 / 掉落形状 / weapon_ref 手感）
 !tools/_cdp/equip-presence.mjs
 # 战斗内换武器回归探针（4.3.8：门禁 / 冻结 / 取消 / 重复 / 不可用 / 即时生效 / 战斗结束）
@@ -60,6 +63,8 @@ tools/_cdp/*/
 !tools/_cdp/graph-align.mjs
 # 手机端长廊探针（v2.9.7：横滑换幕 / 点门只选中 / 确认才进关 / 门标签不换行 / 旧 HUD 不残留）
 !tools/_cdp/hub-mobile.mjs
+# 阵营血条固定/预设展示探针（2026-12-02：重进同幕不扣血、存档哨兵值不参与显示）
+!tools/_cdp/faction-health.mjs
 # 战斗 UI／空气墙探针（「闪」键不被 HUD/画布裁切且可点 / 实心格边界亮沿像素）
 !tools/_cdp/battle-ui.mjs
 # 强化三选一「选中 → 确认」两步流程探针（真实鼠标连点不生效 / 未选中确认无效 / 确认才生效）
@@ -96,3 +101,17 @@ tools/_deploy_game.zip
 # AI 立绘原图（1024×1024，约 20 MB，30 张）：只作生成缓存，
 # 真正入库的是 public/art/portrait_*.png（96×112 RGBA，由 gen_portraits.py 后处理产出）。
 tools/_gen_portraits/
+
+# AI 背景画原图（1536×1024 的候选稿与压暗预览）：只作生成缓存，
+# 入库的是 public/art/bg/intro_jintian_camp.png（480×270、24 色量化后的定稿）。
+tools/_gen_intro/
+
+# 海面空气墙 + 边界轮廓实测探针（v3.6：推海 240 帧判 y 是否越界；border-probe 逐像素断言轮廓位置）
+!tools/_cdp/sea-wall.mjs
+!tools/_cdp/border-probe.mjs
+
+# 一次性调试残片（不是游戏内容，别跟着上线一起提交）
+880
+_fix_json.py
+_t.json
+tsc_out.txt

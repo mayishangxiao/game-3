@@ -159,8 +159,10 @@ def beijing() -> MapDraft:
             main = "cobble" if k > 0.66 else ("stone_b" if k > 0.33 else "stone_a")
             m.put(x, y, main)
     # 北面会馆：灰瓦顶 → 砖墙 → 门楼
-    m.rect(1, 1, 27, 1, "tile_roof")
-    m.rect(1, 2, 27, 2, "brick_wall")
+    # 檐口 / 二层砖墙一直砌到 col 28：早先只砌到 27，col 28 的 (28,1)(28,2)
+    # 就成了「1 格宽、两格深」的凹槽——开口朝下，走进去只能原路退出。
+    m.rect(1, 1, 28, 1, "tile_roof")
+    m.rect(1, 2, 28, 2, "brick_wall")
     m.rect(9, 1, 18, 1, "roof_edge")
     m.rect(9, 2, 18, 2, "brick_wall_win")
     for x in (10, 17):
@@ -171,8 +173,8 @@ def beijing() -> MapDraft:
     m.put(15, 3, "gate")
     m.put(11, 4, "lantern")
     m.put(16, 4, "lantern")
-    # 南面临街铺面：布棚 / 格栅窗 / 告示 / 槐树
-    m.rect(1, 13, 27, 14, "brick_wall")
+    # 南面临街铺面：布棚 / 格栅窗 / 告示 / 槐树（同样砌到 col 28，封掉 (28,13)(28,14) 凹槽）
+    m.rect(1, 13, 28, 14, "brick_wall")
     for x in (3, 4, 5, 20, 21, 22):
         m.put(x, 13, "awning")
     m.rect(7, 13, 9, 13, "lattice")

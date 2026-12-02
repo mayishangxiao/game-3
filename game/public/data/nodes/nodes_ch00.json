@@ -134,6 +134,7 @@
    "year": 1841,
    "banner": {
     "time": "1841 年 2 月",
+    "event": "鸦片战争 · 关天培死守虎门",
     "place": "虎门 · 威远炮台",
     "ours": "岸炮 60 门，火炮是几十年没换的旧式前装炮",
     "enemy": "英制蒸汽炮舰 10 余艘，铁壳船身，2000 余人登陆",
@@ -183,31 +184,29 @@
    "year": 1842
   },
   {
-   "id": "nd_1851_jintian_escort",
+   "id": "nd_1851_jintian_uprising",
    "event_id": "ev_1851_jintian",
    "archetype": "C",
-   "type": "dialog",
-   "dialogue_ref": "dlg_ch00_act2_intro",
-   "outro_dialogue_ref": "dlg_ch00_act2_intro_outro",
+   "type": "combat",
+   "dialogue_ref": "dlg_ch00_act2_jintian_intro",
+   "outro_dialogue_ref": "dlg_ch00_act2_jintian_outro",
    "participants": [
     "narrator",
     "hong_xiuquan",
     "yang_xiuqing",
-    "li_xiucheng",
     "taiping_bing"
    ],
    "enemy_ref": null,
    "map_ref": "map_ch00_tp_village",
    "params": {
-    "mode": "escort",
-    "recommended_level": 4,
-    "allies": 3,
+    "mode": "combat",
+    "recommended_level": 3,
     "waves": [
      {
       "spawns": [
        {
         "enemy": "en_qing_green",
-        "count": 4,
+        "count": 8,
         "spawn": "right"
        }
       ]
@@ -216,12 +215,7 @@
       "spawns": [
        {
         "enemy": "en_qing_green",
-        "count": 3,
-        "spawn": "right"
-       },
-       {
-        "enemy": "en_qing_cavalry",
-        "count": 2,
+        "count": 6,
         "spawn": "right"
        }
       ]
@@ -230,73 +224,219 @@
       "spawns": [
        {
         "enemy": "en_qing_green",
-        "count": 3,
-        "spawn": "right"
-       },
-       {
-        "enemy": "en_qing_batou",
-        "count": 1,
+        "count": 6,
         "spawn": "right"
        }
       ]
      }
     ],
-    "reward_knowledge": "kc_1851_jintian"
+    "boss": "en_boss_qing_fujiang",
+    "reward_knowledge": "kc_1851_jintian",
+    "objective": "打退清军，守住金田起义"
    },
-   "title": "金田村突围",
-   "year": 1851
+   "title": "第一幕 · 金田起义",
+   "year": 1851,
+   "banner": {
+    "time": "1851 年 1 月 11 日",
+    "event": "金田起义 · 拜上帝会团营",
+    "place": "广西桂平 · 金田村",
+    "ours": "拜上帝会会众两万余，变产入圣库，团营成军",
+    "enemy": "清军绿营千余人，分路进剿金田起义军",
+    "scene": "land",
+    "power": {
+     "title": "战力对比",
+     "ours": "两万团营：烧炭工、矿工、挑夫，刀矛锄头",
+     "enemy": "绿营千余，鸟枪抬枪，练过阵，只是欠饷缺额",
+     "gap": "差距：他们枪炮利，我们人多心齐，退无可退。",
+     "impact": "此后十四年，战火燃遍十八省，清廷再未安稳。"
+    }
+   }
   },
   {
-   "id": "nd_1853_tianjing_manage",
-   "event_id": "ev_1853_tianjing",
-   "archetype": "G",
-   "type": "management",
-   "dialogue_ref": "dlg_ch00_act2_tianjing",
-   "outro_dialogue_ref": "dlg_ch00_act2_tianjing_outro",
+   "id": "nd_1856_coup_hong_vs_yang",
+   "event_id": "ev_1856_intrigue",
+   "archetype": "C",
+   "type": "combat",
+   "dialogue_ref": "dlg_ch00_act2_dongwang_intro",
+   "outro_dialogue_ref": "dlg_ch00_act2_dongwang_outro",
    "participants": [
+    "narrator",
     "hong_xiuquan",
     "yang_xiuqing",
-    "hong_renxuan",
-    "narrator"
+    "taiping_bing"
    ],
    "enemy_ref": null,
    "map_ref": "map_ch00_tp_city",
    "params": {
-    "mode": "management",
-    "recommended_level": 5,
-    "months": 8,
-    "reward_knowledge": "kc_1853_tianjing",
-    "hidden_knowledge": "kc_1859_zizheng"
+    "mode": "combat",
+    "recommended_level": 4,
+    "waves": [
+     {
+      "spawns": [
+       {
+        "enemy": "en_taiping_bing",
+        "count": 6,
+        "spawn": "right"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "enemy": "en_taiping_bing",
+        "count": 8,
+        "spawn": "right"
+       }
+      ]
+     }
+    ],
+    "boss": "en_boss_dongwang",
+    "objective": "压住东殿，逼东王退兵"
    },
-   "title": "天京经营",
-   "year": 1853
+   "title": "第二幕 · 天京事变① 天王对东王",
+   "year": 1856,
+   "banner": {
+    "time": "1856 年 8 月",
+    "event": "天王洪秀全 vs 东王杨秀清",
+    "place": "天京 · 天王府",
+    "ours": "天王亲兵数千，诏书出不了宫门",
+    "enemy": "东殿精兵数千",
+    "scene": "land",
+    "power": {
+     "title": "战力对比",
+     "ours": "名分在我这边，兵在他手里",
+     "enemy": "东殿掌兵权，粮饷器械都足",
+     "gap": "差距：这一仗打的是名分。"
+    }
+   }
   },
   {
-   "id": "nd_1856_intrigue",
+   "id": "nd_1856_coup_wei_vs_yang",
    "event_id": "ev_1856_intrigue",
-   "archetype": "J",
-   "type": "cutscene",
-   "dialogue_ref": "dlg_ch00_act2_intrigue",
-   "outro_dialogue_ref": "dlg_ch00_act2_intrigue_outro",
+   "archetype": "C",
+   "type": "combat",
+   "dialogue_ref": "dlg_ch00_act2_zhudong_intro",
+   "outro_dialogue_ref": "dlg_ch00_act2_zhudong_outro",
    "participants": [
     "narrator",
+    "wei_changhui",
     "yang_xiuqing",
+    "taiping_bing"
+   ],
+   "enemy_ref": null,
+   "map_ref": "map_ch00_tp_city",
+   "params": {
+    "mode": "combat",
+    "recommended_level": 4,
+    "waves": [
+     {
+      "spawns": [
+       {
+        "enemy": "en_taiping_bing",
+        "count": 8,
+        "spawn": "right"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "enemy": "en_taiping_bing",
+        "count": 6,
+        "spawn": "right"
+       }
+      ]
+     }
+    ],
+    "boss": "en_boss_dongwang",
+    "reward_knowledge": "kc_1856_intrigue",
+    "objective": "围住东王府，拿下杨秀清"
+   },
+   "title": "第二幕 · 天京事变② 北王诛东王",
+   "year": 1856,
+   "banner": {
+    "time": "1856 年 9 月 2 日 夜",
+    "event": "北王韦昌辉 vs 东王杨秀清",
+    "place": "天京 · 东王府",
+    "ours": "北王韦昌辉三千精兵，连夜入城",
+    "enemy": "东王府卫队",
+    "scene": "land",
+    "power": {
+     "title": "战力对比",
+     "ours": "奉密诏而来，人心却不在这边",
+     "enemy": "东殿兵守着王府，退无可退",
+     "gap": "差距：这一夜没有谁是赢家。"
+    }
+   }
+  },
+  {
+   "id": "nd_1856_coup_wei_vs_hong",
+   "event_id": "ev_1856_intrigue",
+   "archetype": "C",
+   "type": "combat",
+   "dialogue_ref": "dlg_ch00_act2_beiwang_intro",
+   "outro_dialogue_ref": "dlg_ch00_act2_beiwang_outro",
+   "participants": [
+    "narrator",
     "hong_xiuquan",
     "wei_changhui",
     "shi_dakai",
-    "hong_renxuan",
-    "li_xiucheng"
+    "taiping_bing"
    ],
    "enemy_ref": null,
-   "map_ref": null,
-   "backdrop_map": "map_ch00_tp_city",
+   "map_ref": "map_ch00_tp_city",
    "params": {
-    "mode": "cutscene",
+    "mode": "combat",
     "recommended_level": 5,
-    "reward_knowledge": "kc_1856_intrigue"
+    "waves": [
+     {
+      "spawns": [
+       {
+        "enemy": "en_taiping_bing",
+        "count": 8,
+        "spawn": "right"
+       }
+      ]
+     },
+     {
+      "spawns": [
+       {
+        "enemy": "en_taiping_bing",
+        "count": 8,
+        "spawn": "right"
+       }
+      ]
+     }
+    ],
+    "boss": "en_boss_beiwang",
+    "taiping_after": 55,
+    "drop_cinema_title": "天京事变",
+    "drop_cinema_line": "自相残杀",
+    "drop_cinema_note": "1856 年 9 月 · 天京",
+    "drop_note_title": "这一夜之后",
+    "drop_note_lines": [
+     "天京杀了两个月，两万余人。",
+     "东王、北王、翼王，开国的兄弟散了。",
+     "太平军的血条，从此再没满过。"
+    ],
+    "objective": "拿下北王，止住杀戮"
    },
-   "title": "天京事变",
-   "year": 1856
+   "title": "第二幕 · 天京事变③ 北王伏诛",
+   "year": 1856,
+   "banner": {
+    "time": "1856 年 11 月",
+    "event": "天王洪秀全 vs 北王韦昌辉",
+    "place": "天京 · 天王府",
+    "ours": "天王与天京军民，仓促成军",
+    "enemy": "北殿兵",
+    "scene": "land",
+    "power": {
+     "title": "战力对比",
+     "ours": "人心向天王，兵却是临时凑的",
+     "enemy": "北殿兵久战，刀口还带着血",
+     "gap": "差距：打完了，太平军也空了。"
+    }
+   }
   },
   {
    "id": "nd_1864_tianjing_fall",
@@ -307,8 +447,8 @@
    "outro_dialogue_ref": "dlg_ch00_act2_fall_outro",
    "participants": [
     "narrator",
-    "zeng_guofan",
     "li_xiucheng",
+    "zeng_guofan",
     "taiping_bing"
    ],
    "enemy_ref": null,
@@ -321,7 +461,7 @@
       "spawns": [
        {
         "enemy": "en_qing_green",
-        "count": 5,
+        "count": 10,
         "spawn": "right"
        }
       ]
@@ -330,13 +470,27 @@
       "spawns": [
        {
         "enemy": "en_qing_green",
-        "count": 4,
+        "count": 8,
         "spawn": "right"
        },
+       {
+        "enemy": "en_uk_infantry",
+        "count": 2,
+        "spawn": "right"
+       }
+      ]
+     },
+     {
+      "spawns": [
        {
         "enemy": "en_qing_cavalry",
         "count": 2,
         "spawn": "right"
+       },
+       {
+        "enemy": "en_uk_grenadier",
+        "count": 2,
+        "spawn": "right"
        }
       ]
      },
@@ -344,73 +498,70 @@
       "spawns": [
        {
         "enemy": "en_qing_green",
-        "count": 4,
+        "count": 6,
         "spawn": "right"
        },
        {
-        "enemy": "en_qing_batou",
+        "enemy": "en_uk_officer",
         "count": 1,
         "spawn": "right"
        }
       ]
-     },
-     {
-      "spawns": [
-       {
-        "enemy": "en_qing_batou",
-        "count": 2,
-        "spawn": "right"
-       }
-      ]
      }
     ],
-    "boss": "en_boss_xiangarmy_a",
+    "boss": "en_boss_lianjun",
     "boss_extra": [
      "en_boss_xiangarmy_b"
     ],
-    "reward_knowledge": "kc_1864_tianjing_fall"
-   },
-   "title": "天京陷落",
-   "year": 1864
-  },
-  {
-   "id": "nd_1864_limitation",
-   "event_id": "ev_1864_limitation",
-   "archetype": "I",
-   "type": "choice",
-   "dialogue_ref": "dlg_ch00_act2_fall",
-   "outro_dialogue_ref": "dlg_ch00_act2_limit_outro",
-   "participants": [
-    "narrator",
-    "li_xiucheng",
-    "hong_renxuan"
-   ],
-   "enemy_ref": null,
-   "map_ref": null,
-   "backdrop_map": "map_ch00_tp_battlefield",
-   "params": {
-    "mode": "choice",
-    "recommended_level": 5,
-    "prompt": "十四年，两万人到几十万人，最后还是败了。太平天国为什么不能成功？",
-    "options": [
-     {
-      "label": "因为没有好的武器和更多的兵",
-      "outcome": "清军的洋枪确实厉害。但十四年里，太平军也打过许多胜仗。"
-     },
-     {
-      "label": "因为没有科学理论指导、没有先进阶级领导",
-      "outcome": "这正是历史的结论。农民阶级是革命的主力军，但不是新的生产力的代表。"
-     },
-     {
-      "label": "因为运气不好，天京事变来得太早",
-      "outcome": "事变是结果，不是原因。一个无法约束自己的政权，迟早会走到这一步。"
-     }
+    "reward_knowledge": "kc_1864_tianjing_fall",
+    "defeat_continues": true,
+    "taiping_after": 0,
+    "dynasty_delta": -15,
+    "breach_title": "天京陷落",
+    "breach_line": "太平军尽",
+    "breach_note": "1864 年 7 月 · 天京",
+    "defeat_title": "天京陷落",
+    "defeat_lines": [
+     "1864 年 7 月 19 日，湘军用火药轰塌城墙。",
+     "太平军残部战至最后一人，天京陷落。",
+     "英制洋枪队在城下列阵，这一仗从一开始就不对等。"
     ],
-    "must_pick": 1,
-    "reward_knowledge": "kc_1864_limitation"
+    "treaty_title": "天京陷落",
+    "treaty_lines": [
+     "天京失守，太平天国运动失败。",
+     "十四年，从金田村两万人到天京一城血。",
+     "清王朝的血条也掉了一截，但它还撑着。"
+    ],
+    "drop_note_title": "这一战的账",
+    "drop_note_lines": [
+     "太平军血条清零，十四年到此为止。",
+     "清王朝也掉了一格——它赢了，却也伤了元气。"
+    ],
+    "sacrifice_title": "李秀成　天京",
+    "sacrifice_lines": [
+     "「幼主已送出城，我留下。」",
+     "1864 年 8 月，李秀成被俘，随后就义。",
+     "农民能揭竿，却建不起一个新朝廷。"
+    ],
+    "after_toast": "历史继续向前",
+    "objective": "守住城墙，拖住湘军"
    },
-   "title": "农民阶级的局限性",
-   "year": 1864
+   "title": "第三幕 · 天京殉国",
+   "year": 1864,
+   "banner": {
+    "time": "1864 年 7 月",
+    "event": "天京陷落 · 湘军轰破太平门",
+    "place": "天京 · 城墙缺口",
+    "ours": "太平军残部，城里已无粮",
+    "enemy": "湘军五万 · 洋枪队",
+    "scene": "land",
+    "power": {
+     "title": "战力对比",
+     "ours": "饿了两年，只剩最后一口气",
+     "enemy": "洋枪三排齐射，湘军掘城而入",
+     "gap": "差距：这不是一场对等的仗。"
+    }
+   }
   },
   {
    "id": "nd_1861_zongli_dialog",
@@ -471,6 +622,7 @@
    "map_ref": "map_ch00_act3_sea",
    "banner": {
     "time": "1894 年 9 月 17 日",
+    "event": "黄海海战 · 致远 vs 吉野",
     "place": "黄海 · 大东沟海面",
     "ours": "北洋水师 · 致远舰当先",
     "enemy": "日本联合舰队 · 吉野号领队",
@@ -704,6 +856,7 @@
    "map_ref": "map_ch00_act4_beijing",
    "banner": {
     "time": "1898 年 9 月 21 日",
+    "event": "戊戌政变 · 九门搜捕维新党",
     "place": "北京 · 南海会馆外",
     "ours": "会馆里的几个书生，两把短枪",
     "enemy": "步军统领衙门缉捕队，封闭九门，全城搜捕",
@@ -817,6 +970,7 @@
    "map_ref": "map_ch00_act5_wuchang",
    "banner": {
     "time": "1911 年 10 月 10 日 夜",
+    "event": "武昌起义 · 工程第八营举事",
     "place": "武昌 · 总督衙门",
     "ours": "工程第八营，几十条枪，两箱子弹",
     "enemy": "总督卫队与巡防营，枪炮俱全，城内外还有援兵",

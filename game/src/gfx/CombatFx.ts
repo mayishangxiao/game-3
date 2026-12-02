@@ -9,14 +9,117 @@
  */
 
 import Phaser from 'phaser';
-import { DEPTH, PALETTE } from '../core/constants';
+import { DEPTH, PALETTE, PLAYER_SHOT_FX } from '../core/constants';
 import type { PresenceDef } from '../core/combatPresence';
 
 /** 所有火花/碎片的深度：在实体之上、前景暗角之下 */
 const FX_DEPTH = DEPTH.fx;
 
 /**
- * 命中火花：从命中点朝四周甩出 n 个 2px 小方块，边飞边淡出。
+ * 我方弹体：一条亮芯 + 亮边弹身 + 柔光外框 + 一小截尾迹，四层都放在同一个
+ * Container 里，场景每帧只挪容器（不额外开 tween），所以放大的只是绘制成本，
+ * 不是逻辑成本。对齐飞行方向后，11×5 的弹身在 480×270 的画布上是一眼可辨的
+ * 「一发弹」，而不是原来 6×3 的细小色点。
+ *
+ * 不用 Phaser 粒子系统：所有层都是整数像素矩形，仍守像素画风。
+ */
+export function makePlayerShot(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  angle: number,
+  color: number,
+  wave = false,
+  /**
+   * 弹体尺寸倍率（v3.25）：`core/playerShot.ts` 的基础档传 0.6，洋务升级档传 1。
+   * 只缩四层矩形的尺寸，不改颜色 / 层数 / 深度——「小一号的同一颗弹」，
+   * 不是另一套特效。缺省 1，老的调用点与探针行为不变。
+   */
+  sizeScale = 1,
+): Phaser.GameObjects.Container {
+  const fx = PLAYER_SHOT_FX;
+  const s = Math.max(0.4, Math.min(1.5, Number.isFinite(sizeScale) ? sizeScale : 1));
+  const px = (v: number, min = 1) => Math.max(min, Math.round(v * s));
+  const w = px(wave ? fx.waveW : fx.bodyW, 4);
+  const h = px(wave ? fx.waveH : fx.bodyH, 2);
+  const c = scene.add.container(x, y).setDepth(DEPTH.projectile).setRotation(angle);
+  const trail = scene.add.rectangle(-w * 0.72, 0, px(fx.trailW), px(fx.trailH), PALETTE.paper, 0.34);
+  const glow = scene.add.rectangle(0, 0, px(fx.glowW), px(fx.glowH), color, 0.28);
+  // 小弹体配 2px 描边会糊成一团白，基础档降到 1px
+  const body = scene.add
+    .rectangle(0, 0, w, h, color, 1)
+    .setStrokeStyle(s < 0.85 ? 1 : 2, PALETTE.paper, 0.95);
+  const core = scene.add.rectangle(0, 0, Math.max(2, w - px(6, 2)), Math.max(1, h - px(3, 1)), PALETTE.paper, 0.95);
+  c.add([trail, glow, body, core]);
+  return c;
+}
+
+/**
+ * 出手闪光：一枚朝飞行方向的三角焰，0.15 秒放大淡出。
+ * 只在真正出手时放一次（齐射三行也只闪一次），避免连射糊成白屏。
+ */
+export function spawnMuzzleFlash(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  angle: number,
+  color: number,
+): void {
+  const fx = PLAYER_SHOT_FX;
+  const g = scene.add.graphics().setDepth(DEPTH.projectile + 1);
+  g.setPosition(x, y).setRotation(angle);
+  g.fillStyle(color, 0.8);
+  g.fillTriangle(0, -5, fx.muzzleReach, 0, 0, 5);
+  g.fillStyle(PALETTE.paper, 1);
+  g.fillTriangle(0, -2, fx.muzzleReach * 0.62, 0, 0, 2);
+  g.fillRect(-2, -2, 4, 4);
+  g.setScale(0.65);
+  scene.tweens.add({
+    targets: g,
+    scaleX: 1.25,
+    scaleY: 1.25,
+    alpha: 0,
+    duration: fx.muzzleMs,
+    ease: 'Quad.easeOut',
+    onComplete: () => g.destroy(),
+  });
+}
+
+/**
+ * 命中扩散：白亮中心 + 一圈从内往外张开的细环。
+ * 与火花叠加使用：火花给「碎」，扩散环给「撞上了」，两者都自动销毁。
+ */
+export function spawnImpactBurst(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  color: number,
+): void {
+  const fx = PLAYER_SHOT_FX;
+  const g = scene.add.graphics().setDepth(FX_DEPTH);
+  g.setPosition(x, y);
+  g.fillStyle(PALETTE.paper, 0.95);
+  g.fillRect(-3, -3, 6, 6);
+  g.lineStyle(2, color, 0.9);
+  g.strokeCircle(0, 0, 5);
+  g.lineStyle(1, PALETTE.paper, 0.8);
+  g.strokeCircle(0, 0, 3);
+  g.setScale(0.45);
+  scene.tweens.add({
+    targets: g,
+    scaleX: fx.ringRadius / 5,
+    scaleY: fx.ringRadius / 5,
+    alpha: 0,
+    duration: fx.ringMs,
+    ease: 'Quad.easeOut',
+    onComplete: () => g.destroy(),
+  });
+}
+
+/**
+ * 命中火花：从命中点朝四周甩出 n 个整数像素小方块，边飞边淡出。
+ * v3.17 甲方反馈「粒子像细小颗粒」：基数由 2px 提到 3px，杂鱼档也至少 3px，
+ * 硬目标按 scale 放大；仍是整数像素方块、数量封顶，不引入粒子噪点。
  *
  * @param scale 尺寸倍率（0.6 = 杂鱼的一小闪，1.5 = 砍在军舰装甲上）
  * @param ms    存续时间，与 `PresenceDef.sparkMs` 同源
@@ -32,7 +135,7 @@ export function spawnHitSpark(
 ): void {
   const count = Math.max(0, Math.min(12, Math.round(n)));
   if (count === 0) return;
-  const size = Math.max(1, Math.round(2 * scale));
+  const size = Math.max(2, Math.round(3 * scale));
   const reach = 8 + 10 * scale;
   for (let i = 0; i < count; i++) {
     // 均匀分布在圆周上，再叠一点固定抖动：不用随机数，避免同一帧连击时火花完全重合

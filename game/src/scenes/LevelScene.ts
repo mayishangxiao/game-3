@@ -8,7 +8,7 @@
  */
 
 import Phaser from 'phaser';
-import { ART, BG_TEX, CHAR_H, CROWD_SCALE, CROWD_TEX, DEPTH, entityDepth, FIELD_H, FX_CANNON_FRAMES, FX_FRAME_MS, FX_TEX, HUMEN_POOL, LQ_SHEET_TEX, MELEE_RANGE_MAX, NPC_ART, NPC_FOOT_OFFSET_Y, PALETTE, qualityStyleOf, PART_ART, PART_ART_ROOT, partKey, RENDER_SCALE, SCAR_TEX, SEA_SHEET_TEX, SEA_TILESET_ID, SHIP_TEX, SUNNY_GROUND_PROPS, SUNNY_PROPS, sunnyPropKey, TEX_CRATE, TILE, TP_SHEET_TEX, TP_TILESET_ID, UNIT_ART, VIEW_H, VIEW_W, YOSHINO_TEX, ZHIYUAN_TEX, type SunnyProp } from '../core/constants';
+import { ART, BG_TEX, CHAR_H, CROWD_SCALE, CROWD_TEX, DEPTH, entityDepth, FIELD_H, FX_CANNON_FRAMES, FX_FRAME_MS, FX_TEX, HUMEN_POOL, LQ_SHEET_TEX, MELEE_RANGE_MAX, NPC_ART, NPC_FOOT_OFFSET_Y, PALETTE, PLAYER_SHOT_FX, qualityStyleOf, PART_ART, PART_ART_ROOT, partKey, RENDER_SCALE, SCAR_TEX, SEA_SHEET_TEX, SEA_TILESET_ID, SHIP_TEX, SUNNY_GROUND_PROPS, SUNNY_PROPS, sunnyPropKey, TEX_CRATE, TILE, TP_SHEET_TEX, TP_TILESET_ID, UNIT_ART, VIEW_H, VIEW_W, YOSHINO_TEX, ZHIYUAN_TEX, type SunnyProp } from '../core/constants';
 import { dataLoader, type ChapterBundle } from '../core/DataLoader';
 import {
   rollQuality,
@@ -16,12 +16,17 @@ import {
   computeDamage,
   effectiveStats,
   enemyStats,
+  applyPressure,
+  pressureCount,
+  pressureDef,
+  pressureOf,
   expToNext,
   applyExp,
   makeItemInstance,
   compareWithEquipped,
   formatStatDelta,
   statDeltaParts,
+  waveScaleOf,
   type Rng,
 } from '../core/balance';
 import { bus, EV, emitHud, emitObjective, emitSceneLabel, emitToast, getControlsVisible, getHudVisible, getWeaponBagVisible, setCannonVisible, setControlsVisible, setHudVisible, setInputEnabled, setWeaponBagVisible } from '../core/EventBus';
@@ -37,8 +42,16 @@ import {
   type WeaponOption,
 } from '../core/weaponSwap';
 import { DEFEAT_TEXT } from '../core/defeat';
-import { knockScale, presenceOf } from '../core/combatPresence';
-import { spawnHitSpark } from '../gfx/CombatFx';
+import { SHOT_UNLOCK_NODE, shotTuningFor } from '../core/playerShot';
+import { TAIPING_MAX, TAIPING_NAME } from '../core/taiping';
+import { dynastyAfterCleared, dynastyAtActEnd, dynastyAtActStart, taipingPresetAt, type FactionActDef } from '../core/factionHealth';
+import {
+  knockScale,
+  nextBossShakeReadyAt,
+  presenceOf,
+  shouldBossShake,
+} from '../core/combatPresence';
+import { makePlayerShot, spawnHitSpark, spawnImpactBurst, spawnMuzzleFlash } from '../gfx/CombatFx';
 import {
   CRIT_SHAKE_DURATION_MS,
   critShakeIntensity,
@@ -51,6 +64,17 @@ import { DialogueBox } from '../systems/DialogueBox';
 import { hideDialogue, hideFloat, hideOverlay, hideTitle, hideToast, moveFloat, prefetchPortraits, showFloat, showOverlay } from '../systems/DomUi';
 import { MapRenderer } from '../gfx/MapRenderer';
 import { backdropImage, horizonImage, HORIZON_H } from '../gfx/Backdrop';
+import { INTRO_LAYOUT, introKindOf } from '../core/introCard';
+import {
+  CARD_HINT_ARMED,
+  CARD_HINT_IDLE,
+  CARD_HINT_IDLE_CONT,
+  CARD_SKIP_IDLE,
+  CARD_SKIP_WINDOW_MS,
+  tapCardSkip,
+  type CardSkipState,
+} from '../core/cardSkip';
+import { introBackdropImage, introScrimImage } from '../gfx/IntroBackdrop';
 import { applyBattleAtmosphere, atmosphereEnabled } from '../gfx/BattleAtmosphere';
 import { isFootBlocked, nearestOpenPoint } from '../core/space';
 import { canCompleteEscort } from '../core/escort';
@@ -116,7 +140,6 @@ import { eraSkinOf, localizeEraText } from '../core/eraText';
 import { addKnowledge, addToBag, markNodeDone, unlockWeapon } from '../core/SaveManager';
 import {
   DYNASTY_MAX,
-  applyDynastyDelta,
   cannonDisplayName,
   cooldownSeconds,
   planCannonShot,
@@ -143,6 +166,7 @@ import type {
   DialogueAction,
   DungeonDef,
   EnemyDef,
+  EnemyTier,
   ItemInstance,
   MapObject,
   NodeDef,
@@ -224,7 +248,8 @@ const SALVO = {
 } as const;
 
 interface Projectile {
-  rect: Phaser.GameObjects.Rectangle;
+  /** 我方弹体是三层矩形合成的 Container，敌弹仍是单个 Rectangle；两者都只需 x/y/destroy */
+  obj: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Container;
   vx: number;
   vy: number;
   damage: number;
@@ -261,6 +286,8 @@ const rng: Rng = () => Math.random();
 export class LevelScene extends Phaser.Scene {
   private bundle!: ChapterBundle;
   private act!: ActDef;
+  /** 本章全部幕配置（预设血条的唯一数据源）；boot() 里加载，create() 里清空 */
+  private chapterActs: FactionActDef[] = [];
   private cfg!: BalanceConfig;
   private save!: SaveData;
   private nodeIndex = 0;
@@ -333,6 +360,20 @@ export class LevelScene extends Phaser.Scene {
    * 靠这个窗口把一串 shake 合并成一次轻震。重进关卡必须复位，否则新关第一次暴击会哑火。
    */
   private critShakeReadyAt = 0;
+  /**
+   * Boss 命中震屏的下一次可触发时刻（场景时钟 ms）。
+   *
+   * 只给 Boss 档用：Boss 战里武器一刀 400—500ms，横扫 / 剑气还会在几十毫秒里连出
+   * 多次命中，每次都 `camera.shake()` 就会把 105ms 的震屏一遍遍续上，变成持续晃动。
+   * 窗口（`BOSS_SHAKE_COALESCE_MS`）内的后续命中不再震镜头，顿帧 / 火花 / 音效照旧。
+   * 重进关卡必须复位，否则新关第一次砍 Boss 会哑火。
+   */
+  private bossShakeReadyAt = 0;
+  /**
+   * 我方投射物命中的微震合并窗口：连射 / 三行齐射同一时刻打中多个目标只震一次。
+   * 仍走 `playHitShake()` 唯一入口；重进关卡复位，免得新关第一发哑火。
+   */
+  private shotImpactShakeAt = 0;
   /** 强化数值来自 config.json；配置还没加载时用默认值兜底（与旧版弓数值逐字一致） */
   private upgradeTuning(): WaveUpgradeTuning {
     return this.cfg?.wave_upgrade ?? DEFAULT_WAVE_UPGRADE_TUNING;
@@ -385,6 +426,8 @@ export class LevelScene extends Phaser.Scene {
   /** 手动跟随的参数；null = 本幕不需要跟随（过场/经营） */
   private camFollow: { lerp: number } | null = null;
   private hudTimer = 0;
+  /** 下一次允许弹「水太深」的时间戳：同一条提示不许每帧刷屏 */
+  private waterHintAt = 0;
 
   /* 护送模式 */
   private allies: Ally[] = [];
@@ -590,6 +633,17 @@ export class LevelScene extends Phaser.Scene {
       this.load.image(BG_TEX.horizonDusk, ART.bgStripDusk);
     }
     if (!this.textures.exists(BG_TEX.skyDusk)) this.load.image(BG_TEX.skyDusk, ART.bgSkyDusk);
+    // 开场卡的五张几何风格底图（480×270，v3.11）：山村 / 城池 / 城破 / 胡同 / 衙门。
+    // 任何一张缺图都会让 `introBackdropTexture()` 回落到程序剪影，所以加载失败不会白屏。
+    for (const [key, path] of [
+      [BG_TEX.introVillage, ART.bgIntroVillage],
+      [BG_TEX.introCity, ART.bgIntroCity],
+      [BG_TEX.introFall, ART.bgIntroFall],
+      [BG_TEX.introAlley, ART.bgIntroAlley],
+      [BG_TEX.introYamen, ART.bgIntroYamen],
+    ] as const) {
+      if (!this.textures.exists(key)) this.load.image(key, path);
+    }
     // 1864 天京城破之战专用远景条（火光 / 浓烟 / 城墙）。只在 buildWorld 判定为
     // tp_act2 + sky_rows 的关卡使用；其它战斗关卡继续加载并使用 horizonDusk。
     if (!this.textures.exists(BG_TEX.horizonCityFall)) {
@@ -643,6 +697,8 @@ export class LevelScene extends Phaser.Scene {
     this.floorItems = [];
     this.worldObjects = [];
     this.nodeIndex = 0;
+    // 预设血条需要本章全部幕配置，重进关卡先清，等 boot() 重新加载
+    this.chapterActs = [];
     // 强敌登场会短暂推镜（zoomTo），重进关卡必须归位——
     // 否则上一局停在推镜中途切场景，新一关整个世界会是放大的。
     // 归位目标是 RENDER_SCALE 而不是 1：后缓冲是超采样尺寸（480×270 × R），
@@ -684,6 +740,8 @@ export class LevelScene extends Phaser.Scene {
     this.upgradeBook.clear();
     this.meleeSwingCount = 0;
     this.critShakeReadyAt = 0;
+    this.bossShakeReadyAt = 0;
+    this.shotImpactShakeAt = 0;
     this.upgradeOpen = false;
     this.upgradeCard = null;
     this.pendingUpgrade = true;
@@ -744,6 +802,19 @@ export class LevelScene extends Phaser.Scene {
             }
           : null,
       unsafe: (x: number, y: number) => this.enemySpotUnsafe(x, y),
+      /**
+       * 玩家当前位置（脚底中心）+ 格坐标（v3.22，走路审计探针用）。
+       *
+       * 「按着方向键不动」这类问题只能靠位置差判断，截图上分不出是卡住还是在原地抖。
+       */
+      playerAt: () =>
+        this.player ? { x: this.player.rig.x, y: this.player.rig.y } : null,
+      /** 这一格为什么挡人（null = 能走）：border / sky / water / data */
+      blockReason: (gx: number, gy: number) => this.map?.blockReasonAtTile(gx, gy) ?? null,
+      /** 开/关 F2 阻挡叠层，返回开关后的状态（探针验开关真的接到渲染上） */
+      toggleBlockDebug: () => this.map?.toggleBlockDebug() ?? false,
+      /** 这张图封掉了几个「四周被水围死的孤格」（v3.22 封口，正常是 0~2） */
+      pocketsSealed: () => this.map?.pocketsSealed ?? 0,
       /** 排查用：中心 + 12×8 脚盒四角的完整判据（贴墙卡死就靠它区分） */
       footUnsafe: (x: number, y: number) => this.enemyFootUnsafe(x, y),
       /** 排查用：每个敌人的实时追击状态与卡住时长 */
@@ -888,6 +959,8 @@ export class LevelScene extends Phaser.Scene {
         this.clearDeadEnemies();
         return this.waveIndex;
       },
+      /** v3.25 弹幕档位：`base` = 未完成洋务升级（弹体小、伤害低），`strong` = 已完成 */
+      shotTier: () => this.shotLook(),
 
       // —— 战斗内换武器（设计书 4.3.8）：E2E 不必模拟按键坐标，直接读状态 ——
       weaponBag: () => ({
@@ -973,6 +1046,11 @@ export class LevelScene extends Phaser.Scene {
 
     try {
       this.bundle = await dataLoader.loadChapter(data.chapterId);
+      // 预设血条要读「本章各幕的 dynasty_after」，不是读存档里的旧残值。
+      // fetchJson 自带缓存，这里只会真正请求一次；副本也加载，HUD 才能和长廊同刻度。
+      this.chapterActs = await Promise.all(
+        this.bundle.meta.acts.map((id) => dataLoader.loadAct(id).catch(() => null)),
+      ).then((list) => list.filter((a): a is ActDef => a !== null));
       if (data.dungeonId) {
         this.dungeon = await dataLoader.loadDungeon(data.dungeonId);
       } else {
@@ -1015,6 +1093,12 @@ export class LevelScene extends Phaser.Scene {
     bus.on(EV.OPEN_WEAPON_BAG, this.openWeaponBag, this);
     this.input.keyboard?.on('keydown-B', this.handleBagKey);
     for (const key of DIALOGUE_KEYS) this.input.keyboard?.on(key, this.handleDialogueKey);
+    // F2：按「挡人原因」给格子上色（紫=边框 / 灰=远景带 / 蓝=水面 / 红=数据实心）。
+    // 甲方连着两轮报「看得见的路走不过去」，光看画面分不出是哪条判定在生效，
+    // 开一层色块就能指着格子说「这里是水 / 这里是边框」。
+    this.input.keyboard?.on('keydown-F2', () => {
+      this.map?.toggleBlockDebug();
+    });
     this.input.on('pointerdown', () => this.onAdvanceInput());
 
     if (this.dungeon) {
@@ -1437,6 +1521,10 @@ export class LevelScene extends Phaser.Scene {
       title: String(p.breach_title ?? DEFEAT_TEXT.title),
       line: String(p.breach_line ?? DEFEAT_TEXT.line),
       note: String(p.breach_note ?? DEFEAT_TEXT.note),
+      // 底图跟着「这一关在哪儿」走（v3.23）：虎门 / 黄海是海面，仍用舰队全景；
+      // 天京事变（tp_city）与天京陷落（tp_battlefield）换成开场卡那张城池 / 城破图，
+      // 否则陆上的事变背后停着一排炮舰（甲方截图）。
+      kind: introKindOf(this.node?.map_ref ?? this.map?.def.id),
       onDone: () => {
         this.breachCinema = null;
         onDone();
@@ -1449,34 +1537,54 @@ export class LevelScene extends Phaser.Scene {
     void this.breachCinema;
   }
 
-  /** 城破之后的三段卡：战败经过 → 《南京条约》 → 清王朝血条下跌 → 关天培殉国 */
+  /**
+   * 城破之后的几段卡：战败经过 → 条约 / 结算 → 血条下跌 → 殉国。
+   *
+   * v3.0 起文案与血条全部读节点数据，因为同一个流程要服务两场史实上必败的仗：
+   *   鸦片战争 · 虎门炮台（清王朝 −38，《南京条约》，关天培殉国）
+   *   太平天国 · 天京殉国（太平军清零、清王朝 −15，李秀成被俘）
+   * 以前这里把「《南京条约》」「关天培　虎门」写死在代码里，天京陷落会冒出南京条约。
+   */
   private runDefeatCards(
     p: Record<string, unknown>,
     title: string,
     lines: string[],
     treaty: string[],
   ): void {
+    const treatyTitle = String(p.treaty_title ?? '《南京条约》');
+    const sacrificeTitle = String(p.sacrifice_title ?? '关天培　虎门');
+    const sacrificeLines =
+      (p.sacrifice_lines as string[] | undefined) ?? [
+        '「吾今有死而已，尔等可去。」',
+        '1841 年 2 月 26 日，关天培中弹殉国，虎门炮台失守。',
+        '他守的不是一座炮台，是一个已经关不上的国门。',
+      ];
+    // 血条卡只展示配置里的既定起点 → 既定终点，不碰存档：
+    // 重打同一幕时 before 仍是同一个预设值，不会出现「第二遍从残血再扣一次」。
+    const nodeDefs = this.act.nodes.map((id) => this.bundle.nodes.find((n) => n.id === id) ?? { params: {} });
+    const taipingBefore = taipingPresetAt(this.act, nodeDefs, this.nodeIndex - 1);
+    const taipingAfter = taipingPresetAt(this.act, nodeDefs, this.nodeIndex);
+    const dynastyBefore = dynastyAtActStart(this.chapterActs, this.act.id);
+    const dynastyAfter = dynastyAtActEnd(this.chapterActs, this.act.id);
+
     this.showCard(title, lines, () => {
-      this.showCard('《南京条约》', treaty, () => {
-        const before = this.save.progress.dynasty ?? DYNASTY_MAX;
-        const after = applyDynastyDelta(before, Number(p.dynasty_delta ?? 0));
-        this.save.progress.dynasty = after;
-        persist();
+      this.showCard(treatyTitle, treaty, () => {
         this.pushHud();
-        this.showDynastyDrop(before, after, () => {
-          this.showCard(
-            '关天培　虎门',
-            [
-              '「吾今有死而已，尔等可去。」',
-              '1841 年 2 月 26 日，关天培中弹殉国，虎门炮台失守。',
-              '他守的不是一座炮台，是一个已经关不上的国门。',
-            ],
-            () => {
-              emitToast('历史继续向前', 1600);
+        const rows = [] as { label: string; before: number; after: number; color: number; max: number }[];
+        if (taipingBefore !== undefined && taipingAfter !== undefined) {
+          rows.push({ label: TAIPING_NAME, before: taipingBefore, after: taipingAfter, color: PALETTE.red, max: TAIPING_MAX });
+        }
+        rows.push({ label: '清王朝', before: dynastyBefore, after: dynastyAfter, color: PALETTE.redBright, max: DYNASTY_MAX });
+        this.showFactionDrop(
+          rows,
+          { title: String(p.drop_note_title ?? '国运'), lines: (p.drop_note_lines as string[] | undefined) ?? ['每一次战败，都要在账本上记一笔。'] },
+          () => {
+            this.showCard(sacrificeTitle, sacrificeLines, () => {
+              emitToast(String(p.after_toast ?? '历史继续向前'), 1600);
               this.completeNode(true);
-            },
-          );
-        });
+            });
+          },
+        );
       });
     });
   }
@@ -1520,7 +1628,7 @@ export class LevelScene extends Phaser.Scene {
       );
     });
     const hint = this.add
-      .text(VIEW_W / 2, VIEW_H - 34, '点击继续', {
+      .text(VIEW_W / 2, VIEW_H - 34, CARD_HINT_IDLE_CONT, {
         fontFamily: FONT_UI,
         fontSize: '10px',
         color: '#C2BCD1',
@@ -1531,22 +1639,78 @@ export class LevelScene extends Phaser.Scene {
     this.tweens.add({ targets: hint, alpha: { from: 0.35, to: 1 }, duration: 700, yoyo: true, repeat: -1 });
 
     let done = false;
+    let gate: { tap: () => void; dispose: () => void } | null = null;
     const fire = () => {
       if (done) return;
       done = true;
+      gate?.dispose();
       this.pendingCardTap = null;
       overlay.destroy();
       onDone();
     };
+    // 史实卡同样两段式（v3.21）：一个误触不该把「南京条约」或者殉国那段话跳过去。
+    // 这张卡的提示是 canvas 文字，确认态改成红色并停掉呼吸闪烁。
+    const setHint = (armed: boolean) => {
+      if (done || !hint.active) return;
+      hint.setText(armed ? CARD_HINT_ARMED : CARD_HINT_IDLE_CONT);
+      hint.setColor(armed ? '#E85C4A' : '#C2BCD1');
+      if (armed) {
+        this.tweens.killTweensOf(hint);
+        hint.setAlpha(1);
+      }
+    };
     this.pendingCardTap = fire;
-    bg.on('pointerdown', fire);
-    this.input.keyboard?.once('keydown-ENTER', fire);
-    this.input.keyboard?.once('keydown-SPACE', fire);
+    gate = this.cardSkipGate(fire, setHint);
+    bg.on('pointerdown', gate.tap);
+    this.input.keyboard?.on('keydown-ENTER', gate.tap);
+    this.input.keyboard?.on('keydown-SPACE', gate.tap);
   }
 
   /** E2E / 键盘共用的「继续」入口 */
   tapCard(): void {
     this.pendingCardTap?.();
+  }
+
+  /**
+   * 整屏过场卡的**两段式跳过**（v3.21）：第一下只亮提示，第二下才真的关。
+   *
+   * 甲方原话「这种过场动画太容易被直接点一下而跳过了」——卡片整屏都可点，
+   * 玩家从上一段对白连点、或者手指没抬干净，开场卡就没了。现在把「跳过」拆两段：
+   * 第一下只把提示换成「再点一次跳过」，`CARD_SKIP_WINDOW_MS` 内再按一次才真跳；
+   * 超时自动退回第一段（判定全在 `core/cardSkip.ts`，纯函数，node 里可测）。
+   *
+   * 指针与 Enter / Space 共用同一个闸门，`dispose()` **必须**在卡片关闭时调用，
+   * 否则键盘监听会留到下一张卡甚至关卡里（Enter 一按就误触）。
+   */
+  private cardSkipGate(
+    onSkip: () => void,
+    setHint: (armed: boolean) => void,
+  ): { tap: () => void; dispose: () => void } {
+    let state: CardSkipState = CARD_SKIP_IDLE;
+    let closed = false;
+    const tap = () => {
+      if (closed) return;
+      const r = tapCardSkip(state, Date.now());
+      state = r.state;
+      if (r.skip) {
+        onSkip();
+        return;
+      }
+      setHint(true);
+      // 窗口过了还没按第二下：提示得自己退回「点击继续」，不能一直挂着确认态
+      this.time.delayedCall(CARD_SKIP_WINDOW_MS + 20, () => {
+        if (closed || !state.armed) return;
+        if (Date.now() - state.armedAt < CARD_SKIP_WINDOW_MS) return;
+        state = CARD_SKIP_IDLE;
+        setHint(false);
+      });
+    };
+    const dispose = () => {
+      closed = true;
+      this.input.keyboard?.off('keydown-ENTER', tap);
+      this.input.keyboard?.off('keydown-SPACE', tap);
+    };
+    return { tap, dispose };
   }
 
   /**
@@ -1562,22 +1726,28 @@ export class LevelScene extends Phaser.Scene {
     setHudVisible(false);
     this.dialogue?.hide();
     const c = this.add.container(0, 0).setDepth(DEPTH.overlay).setScrollFactor(0);
-    // 底图按「哪张图最切题」挑：海战场景用甲方 m12276 那张黄昏双舰全景的天空段
-    // （舰影冒烟、天色压暗，和开打后的战场远景是同一张图的上下两截，读起来是同一个地方）；
-    // 其他场景继续用那张红色破晓全景。两张都没有时 backdropImage 会程序化画。
-    const introKey = b.scene === 'sea' && this.textures.exists(BG_TEX.skyDusk) ? BG_TEX.skyDusk : null;
-    const backdrop = introKey
-      ? this.add
-          .image(VIEW_W / 2, VIEW_H / 2, introKey)
-          .setOrigin(0.5, 0.5)
-          // 天空段是 480×128，铺满 480×270 要拉高，等比放大到宽度即可
-          .setScale(Math.max(VIEW_W / 480, VIEW_H / 128))
-          .setScrollFactor(0)
-      : backdropImage(this, 0).setScrollFactor(0);
+    // 底图按「这一关打的是哪儿」挑（v3.7）：
+    //  · 海战（虎门 / 大东沟）仍用甲方那张黄昏双舰全景的天空段 —— 舰影冒烟、天色压暗，
+    //    和开打后的战场远景是同一张图的上下两截，读起来是同一个地方；
+    //  · 陆战按地图 id 现画一张（山村 / 城池 / 城破 / 胡同 / 衙门）。老版陆战也套那张
+    //    海面图，于是「广西桂平 · 金田村」的开场卡后面停着一排炮舰，甲方截图里一眼就看见。
+    const introKind = introKindOf(this.node?.map_ref ?? this.map?.def.id);
+    const seaSrc = b.scene === 'sea' && this.textures.exists(BG_TEX.skyDusk) ? BG_TEX.skyDusk : null;
+    const backdrop =
+      introKind === 'sea'
+        ? seaSrc
+          ? this.add
+              .image(VIEW_W / 2, VIEW_H / 2, seaSrc)
+              .setOrigin(0.5, 0.5)
+              // 天空段是 480×128，铺满 480×270 要拉高，等比放大到宽度即可
+              .setScale(Math.max(VIEW_W / 480, VIEW_H / 128))
+              .setScrollFactor(0)
+          : backdropImage(this, 0).setScrollFactor(0)
+        : introBackdropImage(this, introKind).setScrollFactor(0);
     c.add(backdrop);
-    // 顶部与底部的压暗条，让文字在浪花上也读得清
-    c.add(this.add.rectangle(VIEW_W / 2, 46, VIEW_W, 92, PALETTE.ink, 0.55).setScrollFactor(0));
-    c.add(this.add.rectangle(VIEW_W / 2, VIEW_H - 44, VIEW_W, 88, PALETTE.ink, 0.6).setScrollFactor(0));
+    // 一层逐行渐变的暗色遮罩顶掉原来那两块硬边压暗条：文字有底、画面又不被切成三段。
+    // 中段（文字区）只压到 0.22，海面波光就够淡了；陆战底图本来就在这一带留了暗场。
+    c.add(introScrimImage(this).setScrollFactor(0));
 
     // ── 文字全部走 DOM overlay（canvas 上中文在高 dpr 屏发糊）
     const powerRows = b.power
@@ -1594,46 +1764,70 @@ export class LevelScene extends Phaser.Scene {
     // 旧版把两块分别绝对定位在 top:150 / top:210，中间只留 60px；而「岸炮要打穿铁壳
     // 才能伤到船，装填一次要一分多钟」这类说明换行后单块就有 70–90px 高，直接把兵力块
     // 压在下面（甲方截图里的「文字重叠」）。这里改成从上往下自然堆叠，高度由内容决定。
+    //
+    // 行距压到 1.3（原来是 1.45）、行间 margin 归零，是为了给 `impact` 那行腾地方：
+    // 五行文字（标题 / 我 / 敌 / 差距 / 分量）加兵力块必须整块落在 `textTop..textBottom`
+    // 之间，多一行就会顶到「点击开始战斗」上。`tests/introCard.test.ts` 会数字数防换行。
     const powerHtml = b.power
-      ? `<div style="color:#F0C419;font-weight:bold;font-size:13px;margin-bottom:3px;">${b.power.title ?? '战力对比'}</div>
+      ? `<div style="color:#F0C419;font-weight:bold;font-size:13px;line-height:1.25;margin-bottom:2px;">${b.power.title ?? '战力对比'}</div>
          ${powerRows
            .map(
-             (r) => `<div style="margin:1px 0;font-size:13px;line-height:1.45;"><span style="color:${r.color};font-weight:bold;margin-right:6px;">${r.tag}</span>${r.val}</div>`,
+             (r) => `<div style="font-size:13px;line-height:1.3;"><span style="color:${r.color};font-weight:bold;margin-right:6px;">${r.tag}</span>${r.val}</div>`,
            )
            .join('')}
-         ${b.power.gap ? `<div style="color:#F0C419;font-size:13px;line-height:1.45;margin-top:5px;">${b.power.gap}</div>` : ''}`
+         ${b.power.gap ? `<div style="color:#F0C419;font-size:13px;line-height:1.3;margin-top:4px;">${b.power.gap}</div>` : ''}
+         ${
+           b.power.impact
+             ? `<div style="color:#C2BCD1;font-size:12px;line-height:1.3;margin-top:3px;">${b.power.impact}</div>`
+             : ''
+         }`
       : '';
 
     const troopHtml =
       troopRows.length > 0
-        ? `<div style="margin-top:6px;background:rgba(13,11,20,.42);padding:3px 7px;">
+        ? `<div style="margin-top:4px;background:rgba(13,11,20,.42);padding:2px 7px;">
           ${troopRows
             .map(
               ([label, value]) =>
-                `<div style="margin:1px 0;font-size:13px;line-height:1.4;"><span style="color:${label === '敌军' ? '#E85C4A' : '#C2BCD1'};font-size:12px;margin-right:10px;">${label}</span>${value}</div>`,
+                `<div style="font-size:13px;line-height:1.3;"><span style="color:${label === '敌军' ? '#E85C4A' : '#C2BCD1'};font-size:12px;margin-right:10px;">${label}</span>${value}</div>`,
             )
             .join('')}
         </div>`
         : '';
 
-    // 一个容器从 top:110 往下排，不再出现「第二块固定 top」被上一块盖住的情况。
-    // 110 而不是 118：四张卡实测文字块底边都落在 241，离 top:252 的「点击开始战斗」
-    // 留 11px 气口（原来是 3px，视觉上贴着，行数再多一行就压上去了）。
+    // 文字块**从下往上**排：容器锚在 `textBottom`（距底 24px），内容长了往上长。
+    // 早期是 `top:110` 往下排，一旦某张卡多一行（1851 那张多一句「此后十四年……」）
+    // 就会一路压到「点击开始战斗」上；反过来锚在底边，兵力块这条深色页脚在所有卡上
+    // 都落在同一条基线，高的卡只是往上一行行顶，`textTop` 就是它的上限（实测最高 113）。
+    // 这几个位置统一读 `INTRO_LAYOUT`：底图按同一份分区避开文字，改一处两边都动。
     const infoHtml =
       powerHtml || troopHtml
-        ? `<div style="position:absolute;left:96px;right:38px;top:110px;">${powerHtml}${troopHtml}</div>`
+        ? `<div style="position:absolute;left:96px;right:38px;bottom:${VIEW_H - INTRO_LAYOUT.textBottom}px;">${powerHtml}${troopHtml}</div>`
         : '';
 
+    // v3.21 三段式版头：时间（金色大字）→ **事件名**（亮白，写清这一仗是什么事）→ 地点（灰紫小字）。
+    // 甲方「这一走廊的所有这种开场都不要[只]说地点，给我写上事件名称，有信息量」——
+    // 只写「天京 · 天王府」玩家不知道打的是天京事变哪一段，事件名才交代冲突双方。
+    // 三行都在 `INTRO_LAYOUT` 的分区里，底图按同一份分区避让。
+    const eventHtml = b.event
+      ? `<div style="position:absolute;left:0;top:${INTRO_LAYOUT.eventTop}px;width:100%;text-align:center;color:#F2EDE4;font-weight:bold;font-size:16px;line-height:1.3;">${b.event}</div>`
+      : '';
+
     showOverlay(
-      `<div style="position:absolute;left:0;top:18px;width:100%;text-align:center;color:#F0C419;font-weight:bold;font-size:22px;line-height:1.25;">${b.time}</div>
-       <div style="position:absolute;left:0;top:52px;width:100%;text-align:center;font-size:15px;line-height:1.3;">${b.place}</div>
+      `<div style="position:absolute;left:0;top:${INTRO_LAYOUT.titleTop}px;width:100%;text-align:center;color:#F0C419;font-weight:bold;font-size:22px;line-height:1.25;">${b.time}</div>
+       ${eventHtml}
+       <div style="position:absolute;left:0;top:${INTRO_LAYOUT.placeTop}px;width:100%;text-align:center;color:#C2BCD1;font-size:12px;line-height:1.3;">${b.place}</div>
        ${infoHtml}
-       <div id="dom-hint" style="position:absolute;left:0;top:252px;width:100%;text-align:center;color:#F0C419;font-size:13px;animation:blink 1.4s ease-in-out infinite;">点击开始战斗</div>
+       <div id="dom-hint" style="position:absolute;left:0;top:${INTRO_LAYOUT.hintTop}px;width:100%;text-align:center;color:#F0C419;font-size:13px;animation:blink 1.4s ease-in-out infinite;">${CARD_HINT_IDLE}</div>
        <style>@keyframes blink{0%,100%{opacity:.4}50%{opacity:1}}</style>`,
     );
 
+    let closed = false;
+    let gate: { tap: () => void; dispose: () => void } | null = null;
     const close = () => {
-      if (!this.introOpen) return;
+      if (closed || !this.introOpen) return;
+      closed = true;
+      gate?.dispose();
       this.introOpen = false;
       this.pendingCardTap = null;
       c.destroy();
@@ -1644,15 +1838,28 @@ export class LevelScene extends Phaser.Scene {
       this.pushHud();
       onDone();
     };
+    // 提示行只有两种状态：金色「点击开始战斗」= 一下就走；红色「再点一次跳过」= 已进入确认态。
+    // 确认态连闪烁一起停掉，让「这一下真的会跳」比第一下更显眼。
+    const setHint = (armed: boolean) => {
+      if (closed) return;
+      const el = document.getElementById('dom-hint');
+      if (!el) return;
+      el.textContent = armed ? CARD_HINT_ARMED : CARD_HINT_IDLE;
+      el.style.color = armed ? '#E85C4A' : '#F0C419';
+      el.style.animation = armed ? 'none' : '';
+      el.style.opacity = armed ? '1' : '';
+    };
     const bg = this.add
       .rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 0.001)
       .setScrollFactor(0)
       .setInteractive();
     c.add(bg);
-    bg.on('pointerdown', close);
-    this.input.keyboard?.once('keydown-ENTER', close);
-    this.input.keyboard?.once('keydown-SPACE', close);
-    // 卡片本身也注册成「点击继续」，E2E 的 tapCard() 才能推进
+    gate = this.cardSkipGate(close, setHint);
+    bg.on('pointerdown', gate.tap);
+    this.input.keyboard?.on('keydown-ENTER', gate.tap);
+    this.input.keyboard?.on('keydown-SPACE', gate.tap);
+    // 卡片本身也注册成「点击继续」，E2E 的 tapCard() 才能推进。
+    // 探针走的是程序化入口：一次调用等价于玩家点两下（不经过防误触闸门）。
     this.pendingCardTap = close;
   }
 
@@ -1696,12 +1903,16 @@ export class LevelScene extends Phaser.Scene {
        <div style="position:absolute;left:298px;top:114px;width:140px;text-align:center;color:#E85C4A;font-weight:bold;font-size:13px;">${d.enemy.name}</div>
        <div style="position:absolute;left:32px;top:134px;">${rowHtml}</div>
        <div style="position:absolute;left:32px;right:32px;top:232px;text-align:center;color:#F0C419;font-size:12px;font-weight:bold;line-height:1.35;">${d.gap}</div>
-       <div id="dom-hint" style="position:absolute;left:0;top:252px;width:100%;text-align:center;color:#F0C419;font-size:13px;animation:blink 1.4s ease-in-out infinite;">点击继续</div>
+       <div id="dom-hint" style="position:absolute;left:0;top:252px;width:100%;text-align:center;color:#F0C419;font-size:13px;animation:blink 1.4s ease-in-out infinite;">${CARD_HINT_IDLE_CONT}</div>
        <style>@keyframes blink{0%,100%{opacity:.4}50%{opacity:1}}</style>`,
     );
 
+    let closed = false;
+    let gate: { tap: () => void; dispose: () => void } | null = null;
     const close = () => {
-      if (!this.introOpen) return;
+      if (closed || !this.introOpen) return;
+      closed = true;
+      gate?.dispose();
       this.introOpen = false;
       this.pendingCardTap = null;
       c.destroy();
@@ -1711,11 +1922,22 @@ export class LevelScene extends Phaser.Scene {
       this.pushHud();
       onDone();
     };
+    // 与开场卡同一套两段式跳过（v3.21）：第一下亮「再点一次跳过」，第二下才真跳
+    const setHint = (armed: boolean) => {
+      if (closed) return;
+      const el = document.getElementById('dom-hint');
+      if (!el) return;
+      el.textContent = armed ? CARD_HINT_ARMED : CARD_HINT_IDLE_CONT;
+      el.style.color = armed ? '#E85C4A' : '#F0C419';
+      el.style.animation = armed ? 'none' : '';
+      el.style.opacity = armed ? '1' : '';
+    };
     const bg = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 0.001).setScrollFactor(0).setInteractive();
     c.add(bg);
-    bg.on('pointerdown', close);
-    this.input.keyboard?.once('keydown-ENTER', close);
-    this.input.keyboard?.once('keydown-SPACE', close);
+    gate = this.cardSkipGate(close, setHint);
+    bg.on('pointerdown', gate.tap);
+    this.input.keyboard?.on('keydown-ENTER', gate.tap);
+    this.input.keyboard?.on('keydown-SPACE', gate.tap);
     this.pendingCardTap = close;
   }
 
@@ -2147,8 +2369,25 @@ export class LevelScene extends Phaser.Scene {
     };
   }
 
-  /** 清王朝血条下跌：一根横条从 before 掉到 after，停 1.2 秒后自动继续 */
-  private showDynastyDrop(before: number, after: number, next: () => void): void {
+  /**
+   * 血条下跌卡（v3.0 起支持多行）。
+   *
+   * 甲方要求「太平军血条减少要有鸦片战争失败的那个结尾特效」，所以这里不另造一套：
+   * 沿用同一个深色底板 + 横条动画，只是把「清王朝」一行扩成「太平军 / 清王朝」两行。
+   * 一行时标题直接用这一行的名字（鸦片战争那条链的观感保持原样）。
+   */
+  private showFactionDrop(
+    rows: { label: string; before: number; after: number; color: number; max: number }[],
+    note: { title: string; lines: string[] },
+    next: () => void,
+  ): void {
+    if (rows.length === 0) {
+      next();
+      return;
+    }
+    // 结算时整块 HUD 收起来：左上角还挂着「Boss: 东王杨秀清」和战役条，
+    // 一条横幅压着血条卡的标题，读起来像两件事叠在一起（实拍里确实撞了）。
+    setHudVisible(false);
     const overlay = this.add.container(0, 0).setDepth(DEPTH.overlay).setScrollFactor(0);
     overlay.add(
       this.add
@@ -2158,7 +2397,7 @@ export class LevelScene extends Phaser.Scene {
     );
     overlay.add(
       this.add
-        .text(VIEW_W / 2, 92, '清王朝', {
+        .text(VIEW_W / 2, rows.length > 1 ? 74 : 92, rows.length > 1 ? '战 报' : rows[0].label, {
           fontFamily: FONT_UI,
           fontSize: '14px',
           color: '#F2EDE4',
@@ -2166,50 +2405,84 @@ export class LevelScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setScrollFactor(0),
     );
-    const barW = 260;
-    overlay.add(
-      this.add
-        .rectangle(VIEW_W / 2, 122, barW + 2, 12, PALETTE.ink, 0.9)
-        .setStrokeStyle(1, PALETTE.greyPlum)
-        .setScrollFactor(0),
-    );
-    const fill = this.add
-      .rectangle(VIEW_W / 2 - barW / 2, 122, Math.max(1, (barW * before) / DYNASTY_MAX), 10, PALETTE.redBright)
-      .setOrigin(0, 0.5)
-      .setScrollFactor(0);
-    overlay.add(fill);
-    const lost = Math.max(0, before - after);
-    const deltaTxt = this.add
-      .text(VIEW_W / 2, 146, lost > 0 ? `国运 −${lost}` : '国运已尽', {
-        fontFamily: FONT_UI,
-        fontSize: '11px',
-        color: '#E85C4A',
-      })
-      .setOrigin(0.5)
-      .setScrollFactor(0);
-    overlay.add(deltaTxt);
-    overlay.add(
-      this.add
-        .text(VIEW_W / 2, 170, `${after} / ${DYNASTY_MAX}`, {
-          fontFamily: FONT_UI,
-          fontSize: '9px',
-          color: '#948DAB',
-        })
-        .setOrigin(0.5)
-        .setScrollFactor(0),
-    );
 
-    this.tweens.add({
-      targets: fill,
-      width: Math.max(1, (barW * after) / DYNASTY_MAX),
-      duration: 900,
-      delay: 260,
-      ease: 'Quad.easeInOut',
+    const barW = 236;
+    const barX = VIEW_W / 2 - barW / 2 + 18;
+    const baseY = rows.length > 1 ? 112 : 122;
+
+    rows.forEach((r, i) => {
+      const y = baseY + i * 58;
+      const max = Math.max(1, r.max);
+      // 只有一行时标题已经写了这一行的名字，行首不再重复一遍「太平军 太平军」
+      if (rows.length > 1) {
+        overlay.add(
+          this.add
+            .text(barX - 10, y, r.label, {
+              fontFamily: FONT_UI,
+              fontSize: '11px',
+              color: i === 0 ? '#F0C419' : '#C2BCD1',
+            })
+            .setOrigin(1, 0.5)
+            .setScrollFactor(0),
+        );
+      }
+      overlay.add(
+        this.add
+          .rectangle(barX, y, barW + 2, 12, PALETTE.ink, 0.9)
+          .setOrigin(0, 0.5)
+          .setStrokeStyle(1, PALETTE.greyPlum)
+          .setScrollFactor(0),
+      );
+      const fill = this.add
+        .rectangle(barX + 1, y, Math.max(1, (barW * r.before) / max), 10, r.color)
+        .setOrigin(0, 0.5)
+        .setScrollFactor(0);
+      overlay.add(fill);
+      const lost = Math.max(0, r.before - r.after);
+      // 单行时标题已经写了这一行的名字（「太平军」），行内再写一遍就成了
+      // 「太平军 / 太平军 −45」（实拍里读着像打错字）。单行只留数字。
+      const tag = rows.length > 1 ? `${r.label} ` : '';
+      const endText = r.after <= 0 ? `${tag}血条清零` : `${tag}−${lost}`;
+      overlay.add(
+        this.add
+          .text(barX, y + 16, lost > 0 ? endText : `${tag}未变`, {
+            fontFamily: FONT_UI,
+            fontSize: '10px',
+            color: lost > 0 ? '#E85C4A' : '#948DAB',
+          })
+          .setOrigin(0, 0.5)
+          .setScrollFactor(0),
+      );
+      overlay.add(
+        this.add
+          .text(barX + barW, y + 16, `${r.after} / ${max}`, {
+            fontFamily: FONT_UI,
+            fontSize: '9px',
+            color: '#948DAB',
+          })
+          .setOrigin(1, 0.5)
+          .setScrollFactor(0),
+      );
+      this.tweens.add({
+        targets: fill,
+        width: Math.max(1, (barW * r.after) / max),
+        // 清零那一条慢一点：最后一段血要看得见它是怎么没的
+        duration: r.after <= 0 ? 1400 : 900,
+        delay: 260 + i * 160,
+        ease: 'Quad.easeInOut',
+        onComplete: () => {
+          if (r.after <= 0) fill.setFillStyle(PALETTE.greyPlum);
+        },
+      });
     });
-    this.time.delayedCall(1900, () => {
+
+    this.time.delayedCall(1500 + rows.length * 260, () => {
       overlay.destroy();
       // 让玩家手动继续，避免一眨眼就错过
-      this.showCard('国运', ['每一次战败，都要在账本上记一笔。'], next);
+      this.showCard(note.title, note.lines, () => {
+        setHudVisible(true);
+        next();
+      });
     });
   }
 
@@ -2262,6 +2535,8 @@ export class LevelScene extends Phaser.Scene {
     }
     this.node = node;
     this.nodeIndex = index;
+    // 太平军血条只由幕 / 节点配置推导（core/factionHealth.ts），这里不写存档：
+    // 重进这一幕、重打这一节点都拿到同一个预设值，不会带进上一轮的残血。
     // 新场景（含同一节点重试）都从「还没念收尾台词」开始，收尾闸门只在本节点内生效。
     this.outroPlayedFor = null;
     this.settledNodeFor = null;
@@ -2411,7 +2686,7 @@ export class LevelScene extends Phaser.Scene {
         const startWaves = () => {
           if (this.mode !== 'combat' || this.dungeon) return;
           this.time.delayedCall(500, () => {
-            emitToast('第 1 波敌军来袭', 1400);
+            // 提示统一在 `spawnWave()` 里发（清波后弹强化卡会把它盖掉，见那里的注释）
             this.spawnWave(0);
           });
         };
@@ -2552,7 +2827,18 @@ export class LevelScene extends Phaser.Scene {
     if (!this.player) {
       const weaponId = this.selectedWeaponId();
       const weapon = this.cfg.weapons[weaponId];
-      this.player = new Player(this, spawn.x, spawn.y, { bodyColor: PALETTE.greenDark, weaponColor: PALETTE.greyLight }, weapon);
+      this.player = new Player(
+        this,
+        spawn.x,
+        spawn.y,
+        {
+          bodyColor: PALETTE.greenDark,
+          weaponColor: PALETTE.greyLight,
+          // 太平天国三幕玩家是太平军：幕数据里写 `player_unit`，别在场景里按 act id 写死
+          unit: this.act?.player_unit,
+        },
+        weapon,
+      );
     } else {
       this.player.rig.setPosition(spawn.x, spawn.y);
     }
@@ -2753,7 +3039,8 @@ export class LevelScene extends Phaser.Scene {
     on('keydown-UP', () => this.moveWeaponBagCursor(-1));
     on('keydown-DOWN', () => this.moveWeaponBagCursor(1));
     on('keydown-ENTER', () => this.confirmWeaponBag());
-    on('keydown-SPACE', () => this.confirmWeaponBag());
+    // 空格**不做确认键**：它就是战斗里的攻击键，玩家开着面板顺手按空格想砍一刀，
+    // 会当场把高亮那件装备上（面板提示也只写了 Enter / 1-4）。v3.2 去掉。
     const numberKeys = ['ONE', 'TWO', 'THREE', 'FOUR'];
     numberKeys.forEach((key, i) => on(`keydown-${key}`, () => this.selectWeaponAt(this.weaponBagScroll + i)));
   }
@@ -3349,7 +3636,7 @@ export class LevelScene extends Phaser.Scene {
       if (!def) continue;
       for (let i = 0; i < group.count; i++) {
         const at = delay;
-        this.time.delayedCall(at, () => this.spawnEnemy(def, group.spawn));
+        this.time.delayedCall(at, () => this.spawnEnemy(def, group.spawn, stage));
         delay += 240;
       }
     }
@@ -3704,13 +3991,14 @@ export class LevelScene extends Phaser.Scene {
     // v2.2 之前这里只分了第一、二幕，第三～五幕与副本全落到「守住威远炮台」：
     // 武昌起义的实拍截图左上角就顶着虎门炮台的文案。目标条一律按幕读登记表的
     // （core/eraText.ts），副本没有 act 时用中性文案，不许再写死具体战役地名。
-    emitObjective(eraSkinOf(this.act?.id).objective);
+    // v3.0 起节点可以用 `params.objective` 覆盖：太平天国一幕里三场仗的目标完全不同
+    // （站住金田村 / 逼东王退兵 / 守住城墙），按幕给一句话必然有两场是错的。
+    emitObjective(String(this.node?.params.objective ?? eraSkinOf(this.act?.id).objective));
     this.waveIndex = 0;
     this.wavePending = true;
     // 有开场情境卡时，第一波要等玩家点掉卡片再上——否则「第 1 波敌军来袭」
     // 会在卡片后面招摇地飘过去（第一版截图就是这样）。
     if (this.node?.banner) return;
-    emitToast('第 1 波敌军来袭', 1400);
     this.time.delayedCall(1200, () => this.spawnWave(0));
   }
 
@@ -3730,17 +4018,27 @@ export class LevelScene extends Phaser.Scene {
       this.spawnBoss();
       return;
     }
+    // 「第 N 波敌军来袭」发在这里，**不发在清波那一刻**：清完一波紧接着弹三选一强化卡，
+    // 卡片一打开就 `hideToast()`，提前发的提示玩家一帧都看不见（v3.24 实拍确认）。
+    // 强度百分比跟着这一波走，提示和更硬的敌人同屏出现。
+    const stepPct = Math.round((waveScaleOf(this.cfg, this.waveStrengthStep(index)).hp - 1) * 100);
+    emitToast(`第 ${index + 1} 波敌军来袭${stepPct > 0 ? ` · 强度 +${stepPct}%` : ''}`, 1500);
     // wavePending 必须保持 true 直到本波敌人真正生成完毕，
     // 否则 update() 会在敌人还没出现时就判定「本波已清空」而错误地推进到下一波。
     this.wavePending = true;
+    // 生成数量也走加压（v3.25）：数据里的 count 是「基准」，实际按 count_mult 向上取整。
+    const pressure = this.pressureOn() ? pressureOf(this.cfg) : null;
     let delay = 0;
     let lastDelay = 0;
     for (const group of wave) {
       const def = this.findEnemy(group.enemy);
       if (!def) continue;
-      for (let i = 0; i < group.count; i++) {
+      const total = pressure ? pressureCount(group.count, pressure) : group.count;
+      for (let i = 0; i < total; i++) {
         const at = delay;
-        this.time.delayedCall(at, () => this.spawnEnemy(def, group.spawn));
+        // 把本波序号显式传下去，不靠 `this.waveIndex` 的时序：spawnWave 是延迟回调，
+        // 中途换节点 / 重开关卡时字段可能已经被重置。
+        this.time.delayedCall(at, () => this.spawnEnemy(def, group.spawn, index));
         lastDelay = at;
         delay += 260;
       }
@@ -3790,9 +4088,33 @@ export class LevelScene extends Phaser.Scene {
     return pts;
   }
 
-  private spawnEnemy(def: EnemyDef, side: string): void {
+  /**
+   * 波次强度档位（0 起）。**只有「清一波就强化一次」的战役战斗才涨**：
+   * 副本与护送没有波次强化，玩家在这两种模式里不会变强，敌人也就不跟着涨
+   * ——否则就是单方面加难度。Boss 不吃这一档（见 spawnBossEntities）。
+   */
+  private waveStrengthStep(waveIdx: number): number {
+    return this.mode === 'combat' && !this.dungeon ? Math.max(0, waveIdx) : 0;
+  }
+
+  /**
+   * 敌人整体加压的适用范围（v3.25）：**只放战役战斗**。
+   * 副本与护送没有波次强化，玩家在那两种模式里不会变强，加压就是单方面加难度；
+   * Boss 走 `spawnBoss()`，不经过 `spawnEnemy()`，因此天然不吃这一档。
+   */
+  private pressureOn(): boolean {
+    return this.mode === 'combat' && !this.dungeon;
+  }
+
+  private spawnEnemy(def: EnemyDef, side: string, waveIdx = this.waveIndex): void {
     if (!this.map) return;
-    const stats = enemyStats(def, this.enemyLevel, this.cfg);
+    // 敌人整体加压（v3.25）：只在战役战斗里生效，见 `pressureOn()`。
+    // 属性与攻击间隔都必须走 `balance.ts` 的纯函数，调用点不许自己乘 ——
+    // 同一个 def 会被多只兵共用，就地改 ai_params 会把倍率叠成 N 倍。
+    const pressure = this.pressureOn() ? pressureOf(this.cfg) : null;
+    const base = enemyStats(def, this.enemyLevel, this.cfg, this.waveStrengthStep(waveIdx));
+    const stats = pressure ? applyPressure(base, pressure) : base;
+    const spawnDef = pressure ? pressureDef(def, pressure) : def;
     const pts = this.spawnPoints(side);
     const p =
       pts.length > 0
@@ -3815,7 +4137,7 @@ export class LevelScene extends Phaser.Scene {
       if (this.enemyFootUnsafe(land.x, land.y)) land = this.landingNearForEnemy(p.x, p.y);
       if (this.enemyFootUnsafe(land.x, land.y)) land = { x: p.x, y: p.y };
     }
-    const e = new Enemy(this, land.x, land.y, def, stats);
+    const e = new Enemy(this, land.x, land.y, spawnDef, stats);
     this.enemies.push(e);
     this.spawnedTotal += 1;
   }
@@ -3870,6 +4192,8 @@ export class LevelScene extends Phaser.Scene {
     this.time.delayedCall(480, () => cam.zoomTo(baseZoom, 520, 'Sine.easeInOut', true));
 
     const place = (enemyDef: EnemyDef, slot: number) => {
+      // Boss **不吃**波次强度递增：它的基准已经是「精英 ×6.7」（设计书 6.4.3），
+      // 再乘 1.5 会把收尾战拖成磨血。想让它也涨，改这一处传 waveStrengthStep 即可。
       const stats = enemyStats(enemyDef, this.enemyLevel, this.cfg);
       const pts = this.spawnPoints('right');
       const base = pts.length > 0 ? pts[pts.length - 1] : { x: (this.map?.pixelWidth ?? VIEW_W) - 90, y: TILE * 8 };
@@ -4468,7 +4792,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private clearProjectiles(): void {
-    this.projectiles.forEach((p) => p.rect.destroy());
+    this.projectiles.forEach((p) => p.obj.destroy());
     this.projectiles = [];
   }
 
@@ -4501,9 +4825,22 @@ export class LevelScene extends Phaser.Scene {
     return ranged ? Math.max(160, weaponRange) : weaponRange + 34;
   }
 
+  /**
+   * 弹幕档位（v3.25）。唯一判据是存档里有没有完成洋务升级
+   * （`core/playerShot.ts → SHOT_UNLOCK_NODE`，江南制造总局经营节点）。
+   * 每次出手现算，不缓存：玩家在第三幕造完枪炮，下一场海战立刻是升级档。
+   */
+  private shotLook() {
+    return shotTuningFor(this.save?.progress?.nodes_done);
+  }
+
   private playerAttack(power = 1): void {
     const w = this.player.weapon;
     const ranged = w.range > MELEE_RANGE_MAX;
+    // 弹幕档位（v3.25）：未完成洋务升级 = 基础档（弹体更小、伤害更低）；
+    // 完成江南制造总局经营后切到「现有参数」的升级档。每次出手都现算，
+    // 这样玩家在第三幕刚造完枪炮、紧接着的甲午海战就已经是升级档。
+    const shot = this.shotLook();
 
     // 先瞄准再出手：命中方向用「到敌人的精确角度」，四方向朝向只负责画面
     const target = this.nearestEnemy(this.aimRange(ranged, w.range));
@@ -4530,22 +4867,29 @@ export class LevelScene extends Phaser.Scene {
       const rows = bow ? volleyRows(up) : 1;
       const rowsP = bow ? 1 + (rows - 1) * tune.volley.damage_per_row : 1;
       const pierce = w.pierce + (bow ? bonusPierce(up) : 0);
-      const dmg = this.player.atk * w.mult * power * rowsP * PLAYER_DMG;
+      const dmg = this.player.atk * w.mult * power * rowsP * PLAYER_DMG * shot.damageScale;
       // 垂直于飞行方向的横向单位向量：斜射时这样才能上下错开而不是左右重叠
       const perpX = -dirY;
       const perpY = dirX;
+      // 角色贴图锚点在脚底，身体中心是 y−8（与 slashFx 同一基准）。
+      // 旧版从 y−2+dirY*6 出手，偏下且前冲量随方向变，斜射时像贴着地面漏出来的一粒沙。
+      const originX = this.player.x + dirX * 10;
+      const originY = this.player.y - 8 + dirY * 10;
+      const shotAngle = Math.atan2(dirY, dirX);
+      // 齐射三行也只闪一次：连发时每发都放会糊成一片白。
+      spawnMuzzleFlash(this, originX, originY, shotAngle, PALETTE.star);
       for (const off of rows === 1 ? [0] : volleyOffsets(rows, tune)) {
-        const rect = this.add
-          .rectangle(
-            this.player.x + dirX * 10 + perpX * off,
-            this.player.y - 2 + dirY * 6 + perpY * off,
-            6,
-            3,
-            PALETTE.star,
-          )
-          .setDepth(DEPTH.projectile);
+        const shotObj = makePlayerShot(
+          this,
+          originX + perpX * off,
+          originY + perpY * off,
+          shotAngle,
+          PALETTE.star,
+          false,
+          shot.sizeScale,
+        );
         this.projectiles.push({
-          rect,
+          obj: shotObj,
           vx: dirX * speed,
           vy: dirY * speed,
           damage: dmg,
@@ -4615,17 +4959,28 @@ export class LevelScene extends Phaser.Scene {
     // 剑气纵横：老游戏的穿透斩击波，与回旋 / 背袭组合成八方环、四向扇、前后双向
     const waveOffsets = swordWaveOffsets(up, { spin, sweepMult: sweep }, tune);
     if (waveOffsets.length > 0) {
-      const waveDmg = this.player.atk * w.mult * power * cleave * PLAYER_DMG * evo.wave_damage;
+      // 剑气伤害是「攻击力 × 倍率 × 加成」的浮点乘积，**必须在这里就取整**：
+      // 它作为 `dmgOverride` 直接减血，浮点会一路带进怪物血量与头顶飘字
+      // （v3.2 修：屏幕上出现过 `21.849999999999998`）。
+      const waveDmg = Math.round(
+        this.player.atk * w.mult * power * cleave * PLAYER_DMG * evo.wave_damage * shot.damageScale,
+      );
       for (const off of waveOffsets) {
         const a = baseAngle + off;
         const ux = Math.cos(a);
         const uy = Math.sin(a);
-        const rect = this.add
-          .rectangle(this.player.x + ux * 16, this.player.y - 2 + uy * 16, 14, 4, 0x80f2f2)
-          .setRotation(a)
-          .setDepth(DEPTH.projectile);
+        // 剑气同样从身体中心出发；同一套三层弹体，只是长一截。
+        const waveShot = makePlayerShot(
+          this,
+          this.player.x + ux * 16,
+          this.player.y - 8 + uy * 16,
+          a,
+          0x80f2f2,
+          true,
+          shot.sizeScale,
+        );
         this.projectiles.push({
-          rect,
+          obj: waveShot,
           vx: ux * evo.wave_speed,
           vy: uy * evo.wave_speed,
           damage: waveDmg,
@@ -4745,6 +5100,27 @@ export class LevelScene extends Phaser.Scene {
     );
   }
 
+  /**
+   * 命中震屏的唯一入口（玩家打敌人、敌人打玩家都走这里）。
+   *
+   * 只有 Boss 档过合并窗口：Boss 的每一刀都会震，正常攻速 400—500ms 一刀，
+   * 横扫 / 剑气还可能在几十毫秒里连出多次命中 —— 每次都调 `camera.shake()`
+   * 等于把 105ms 的震动一直续着，镜头就没停过。窗口外的这一次照震，
+   * 窗口内的直接忽略；顿帧、火花、闪白、音效**一个都不受这里影响**。
+   *
+   * 杂鱼 / 正规兵 / 精英（含远程兵、军舰以外的所有档）行为与修复前逐字一致：
+   * 该不该震由上层的 `shakeMs > 0` 与兜底值决定，这里不做任何额外过滤。
+   */
+  private playHitShake(tier: EnemyTier, ms: number, amp: number): void {
+    if (ms <= 0 || amp <= 0) return;
+    if (tier === 'boss') {
+      const now = this.time.now;
+      if (!shouldBossShake(now, this.bossShakeReadyAt)) return;
+      this.bossShakeReadyAt = nextBossShakeReadyAt(now);
+    }
+    this.cameras.main.shake(ms, amp);
+  }
+
   private damageEnemy(
     e: Enemy,
     mult: number,
@@ -4782,7 +5158,7 @@ export class LevelScene extends Phaser.Scene {
     );
     // 顿帧取最大值而不是累加：连击时不会越砍越卡
     if (p.hitStopMs > 0) this.hitStopMs = Math.max(this.hitStopMs, p.hitStopMs);
-    if (p.shakeMs > 0) this.cameras.main.shake(p.shakeMs, p.shakeAmp);
+    if (p.shakeMs > 0) this.playHitShake(e.def.tier, p.shakeMs, p.shakeAmp);
 
     const fb = this.cfg.combat_feedback;
     // v1.8「震荡强击」：只给近战加额外击退，远程投射物不受影响
@@ -5267,9 +5643,9 @@ export class LevelScene extends Phaser.Scene {
       const t = count === 1 ? 0 : i / (count - 1) - 0.5;
       const ang = base + t * spread * (count - 1);
       const speed = 165;
-      const rect = this.add.rectangle(e.x, e.y, 6, 6, PALETTE.redBright).setDepth(DEPTH.projectile);
+      const shell = this.add.rectangle(e.x, e.y, 6, 6, PALETTE.redBright).setDepth(DEPTH.projectile);
       this.projectiles.push({
-        rect,
+        obj: shell,
         vx: Math.cos(ang) * speed,
         vy: Math.sin(ang) * speed,
         damage: e.atk * e.auraMult,
@@ -5643,7 +6019,7 @@ export class LevelScene extends Phaser.Scene {
       .rectangle(e.x, e.y, 5, 5, PALETTE.redBright)
       .setDepth(DEPTH.projectile);
     this.projectiles.push({
-      rect,
+      obj: rect,
       vx: (dx / len) * speed,
       vy: (dy / len) * speed,
       damage: e.atk * e.auraMult,
@@ -5658,10 +6034,10 @@ export class LevelScene extends Phaser.Scene {
     const toRemove: Projectile[] = [];
     for (const p of this.projectiles) {
       p.life -= dt / 1000;
-      p.rect.x += (p.vx * dt) / 1000;
-      p.rect.y += (p.vy * dt) / 1000;
+      p.obj.x += (p.vx * dt) / 1000;
+      p.obj.y += (p.vy * dt) / 1000;
 
-      if (p.life <= 0 || (this.map && this.map.isSolidAtWorld(p.rect.x, p.rect.y))) {
+      if (p.life <= 0 || (this.map && this.map.isSolidAtWorld(p.obj.x, p.obj.y))) {
         toRemove.push(p);
         continue;
       }
@@ -5669,7 +6045,7 @@ export class LevelScene extends Phaser.Scene {
       if (p.fromPlayer) {
         for (const e of this.enemies) {
           if (!e.alive) continue;
-          if (Phaser.Math.Distance.Between(p.rect.x, p.rect.y, e.x, e.y) < 16) {
+          if (Phaser.Math.Distance.Between(p.obj.x, p.obj.y, e.x, e.y) < 16) {
             const res = computeDamage(
               {
                 atk: this.player.atk,
@@ -5686,18 +6062,29 @@ export class LevelScene extends Phaser.Scene {
             );
             // 剑气自带固定伤害（老游戏是武器伤害的 0.85 倍），其余投射物仍按当前武器倍率算
             const died = e.takeDamage(p.dmgOverride ?? res.damage, res.crit, this.cfg);
-            // 远程命中给一小撮火花；**不加顿帧**——连射时每发都顿会变成卡顿，
-            // 顿帧只留给近战砍在硬目标上的那一下。
+            // 远程命中原来只有几粒 2px 火花、而且不走 damageEnemy()，所以没有声音也没有
+            // 任何镜头反馈 —— 这就是甲方说的「打中了但像没打中」。现在补：分档命中音、
+            // 更亮更大的火花、一圈扩散白环，以及一次合并过的微震。仍**不加顿帧**：
+            // 连射每发都顿会直接卡住，顿帧只留给近战砍硬目标。
             const rp = presenceOf(e.def.tier);
+            const fx = PLAYER_SHOT_FX;
+            const hitY = e.y - (e.def.body === 'ship' ? 20 : 10);
+            audio.hit(rp.weight);
             spawnHitSpark(
               this,
               e.x,
-              e.y - 10,
+              hitY,
               PALETTE.star,
-              Math.max(2, rp.sparkN - 2),
-              rp.sparkScale * 0.7,
+              rp.sparkN + fx.sparkBonus,
+              rp.sparkScale * fx.sparkScale,
               rp.sparkMs,
             );
+            spawnImpactBurst(this, e.x, hitY, PALETTE.star);
+            const now = this.time.now;
+            if (now >= this.shotImpactShakeAt) {
+              this.shotImpactShakeAt = now + fx.shakeCoalesceMs;
+              this.playHitShake(e.def.tier, fx.shakeMs, fx.shakeAmp);
+            }
             if (died) this.onEnemyDeath(e);
             if (p.pierce > 0) p.pierce -= 1;
             else {
@@ -5707,7 +6094,7 @@ export class LevelScene extends Phaser.Scene {
           }
         }
       } else if (this.player.alive) {
-        if (Phaser.Math.Distance.Between(p.rect.x, p.rect.y, this.player.x, this.player.y) < 14) {
+        if (Phaser.Math.Distance.Between(p.obj.x, p.obj.y, this.player.x, this.player.y) < 14) {
           const dmg = this.player.takeDamage(incoming(p.damage));
           if (dmg > 0) this.cameras.main.shake(70, 0.003);
           toRemove.push(p);
@@ -5715,7 +6102,7 @@ export class LevelScene extends Phaser.Scene {
       }
     }
     for (const p of toRemove) {
-      p.rect.destroy();
+      p.obj.destroy();
       this.projectiles = this.projectiles.filter((x) => x !== p);
     }
   }
@@ -5760,6 +6147,11 @@ export class LevelScene extends Phaser.Scene {
     this.nodeBusy = true;
 
     markNodeDone(this.save, this.node.id);
+    // v3.25 弹幕两档：江南制造总局完工 = 仿制洋枪列装，从这里起我方弹幕切到升级档
+    // （判据在 `core/playerShot.ts`，与这里只是提示文案同源）。
+    if (this.node.id === SHOT_UNLOCK_NODE) {
+      emitToast('洋务升级：江南制造局仿制洋枪列装，弹道更粗、威力更足', 2400);
+    }
     const evId = this.node.event_id;
     if (evId && !this.save.progress.events.includes(evId)) {
       this.save.progress.events.push(evId);
@@ -5780,14 +6172,66 @@ export class LevelScene extends Phaser.Scene {
 
     persist();
 
-    const next = this.nodeIndex + 1;
-    if (next < this.act.nodes.length) {
-      this.time.delayedCall(500, () => {
-        void this.startNode(next);
-      });
-    } else {
-      this.time.delayedCall(600, () => this.finishAct());
+    const advance = (): void => {
+      const next = this.nodeIndex + 1;
+      if (next < this.act.nodes.length) {
+        this.time.delayedCall(500, () => {
+          void this.startNode(next);
+        });
+      } else {
+        this.time.delayedCall(600, () => this.finishAct());
+      }
+    };
+    // 节点级的太平军血条变化（天京事变）：先放「城破同款」演出，再结算血条，最后才进下一幕
+    this.playNodeFactionDrop(advance);
+  }
+
+  /**
+   * 天京事变那一下：太平军血条往下掉，清王朝一格没动。
+   *
+   * 甲方要求「血条减少要有鸦片战争失败的那个结尾特效」，所以演出直接复用
+   * `DefeatCinematic`（定格 → 拉远 → 炮响 → 大字 → 血条横条），只是文案换成事变。
+   * 数据在节点 `params` 里：
+   *   `taiping_after`     —— 掉到几（绝对值）
+   *   `drop_cinema_*`     —— 大字、副行、落款
+   *   `drop_note_*`       —— 血条卡之后那段结论文案
+   */
+  private playNodeFactionDrop(next: () => void): void {
+    const p = this.node?.params ?? {};
+    if (typeof p.taiping_after !== 'number') {
+      next();
+      return;
     }
+    const nodeDefs = this.act.nodes.map((id) => this.bundle.nodes.find((n) => n.id === id) ?? { params: {} });
+    const before = taipingPresetAt(this.act, nodeDefs, this.nodeIndex - 1);
+    const after = taipingPresetAt(this.act, nodeDefs, this.nodeIndex);
+    if (before === undefined || after === undefined || before === after) {
+      next();
+      return;
+    }
+    // 只演出，不落盘：预设值由配置推导，演出中途退出 / 重打这一节点都得到同一组数字
+    this.pushHud();
+    // 演出期间世界必须停住（否则敌人在黑屏底下继续打玩家）
+    this.mode = 'cutscene';
+    this.nodeBusy = true;
+    setControlsVisible(false);
+    this.startBreachCinematic(
+      {
+        breach_title: p.drop_cinema_title ?? '天京事变',
+        breach_line: p.drop_cinema_line ?? '自相残杀',
+        breach_note: p.drop_cinema_note ?? '1856 年 9 月 · 天京',
+      },
+      () => {
+        this.showFactionDrop(
+          [{ label: TAIPING_NAME, before, after, color: PALETTE.red, max: TAIPING_MAX }],
+          {
+            title: String(p.drop_note_title ?? '这一夜之后'),
+            lines: (p.drop_note_lines as string[] | undefined) ?? ['自己人杀自己人，杀掉的是一支军队的元气。'],
+          },
+          next,
+        );
+      },
+    );
   }
 
   private finishAct(): void {
@@ -5804,16 +6248,9 @@ export class LevelScene extends Phaser.Scene {
         emitToast(`首通奖励：${item.name}`, 2400);
       }
     }
-    // 国运按史实刻度落位（见 ActDef.dynasty_after）。
-    // 关卡内的战败卡也会扣国运，这里用绝对值收口：不管玩家输几次，
-    // 离开这一幕时血条一定停在史实刻度上，长廊里才看得出「一场比一场低」。
-    if (typeof this.act.dynasty_after === 'number') {
-      const before = this.save.progress.dynasty ?? DYNASTY_MAX;
-      this.save.progress.dynasty = Phaser.Math.Clamp(this.act.dynasty_after, 0, DYNASTY_MAX);
-      if (before !== this.save.progress.dynasty) {
-        emitToast(`国运 ${before} → ${this.save.progress.dynasty}`, 2200);
-      }
-    }
+    // 阵营血条不再在通关时写存档：长廊与下一次重进都从配置推导预设值。
+    // 成就（act_cleared_*）照旧记录，它决定长廊显示到哪一档史实刻度；
+    // 但玩家多打 / 重打几次不会让血条重复扣减，也不会因为跳结尾而卡在旧残值。
     persist();
     setInputEnabled(true);
 
@@ -5841,7 +6278,8 @@ export class LevelScene extends Phaser.Scene {
    * 并明确写出「全篇终」。
    */
   private showEnding(): void {
-    this.save.progress.dynasty = 0;
+    // 终局国运归零由第五幕的 dynasty_after = 0 配置表达，不再把 0 写回存档：
+    // 否则玩家回头重打任意一幕都会从 0 这个残值开始（重入不幂等）。
     if (!this.save.achievements.includes('finale_seen')) this.save.achievements.push('finale_seen');
     persist();
 
@@ -6003,6 +6441,14 @@ export class LevelScene extends Phaser.Scene {
       return;
     }
 
+    // 水边提示（v3.22）：玩家正顶着水面推时给一次「过不去」，8 秒冷却。
+    // 判定来自 Player.moveWithCollision（只有那里知道往哪推），这里只负责节流与文案：
+    // 不做节流的话贴着河岸走会每秒弹十几次，比没有提示更烦。
+    if (this.player.waterBump && !this.dialogue?.isActive && this.time.now >= this.waterHintAt) {
+      this.waterHintAt = this.time.now + 8000;
+      emitToast('水太深，过不去', 1200);
+    }
+
     // 受伤音统一在这里判：4 条 takeDamage 路径（近战 / 投射物 / 炮火 / 环境）不必各插一行，
     // 也不会因为某条新路径忘了加而变成「这次怎么没声音」。
     if (this.lastHp > 0 && this.player.hp < this.lastHp) audio.hurt();
@@ -6113,7 +6559,8 @@ export class LevelScene extends Phaser.Scene {
             // 打人者的档位决定「这一下有多重」：杂鱼砍你几乎不震，精英/军舰砸下来
             // 整屏晃、还把你推出去一段。玩家不用看血条，身体先感觉到差距。
             const foe = presenceOf(from.def.tier);
-            this.cameras.main.shake(
+            this.playHitShake(
+              from.def.tier,
               foe.shakeMs > 0 ? foe.shakeMs : 70,
               foe.shakeAmp > 0 ? foe.shakeAmp : 0.003,
             );
@@ -6183,7 +6630,6 @@ export class LevelScene extends Phaser.Scene {
           // 每清一波喘口气：甲方反馈「撑不到军舰就没体验」，
           // 给一个可见的正反馈（回 18 血）比单纯砍敌人数更好懂。
           this.healPlayer(18);
-          emitToast(`第 ${next + 1} 波敌军来袭`, 1500);
           emitObjective(`第 ${next + 1} / ${waves.length} 波`);
           // 设计书 3.3.1：击退第一批登陆英兵后掉落一把白色的弓（仅剧情关卡，副本不给）
           if (next === 1 && !this.dungeon) this.dropBow();
@@ -6331,6 +6777,13 @@ export class LevelScene extends Phaser.Scene {
   private pushHud(): void {
     if (!this.player) return;
     const w = this.player.weapon as WeaponDef;
+    // 预设血条：只读幕 / 节点配置与成就，不读也不写 progress.dynasty / taiping。
+    // 同一幕第一次进和第 N 次重进拿到同一个数；副本没有 ActDef，用长廊那档刻度。
+    const dynasty = this.act
+      ? dynastyAtActStart(this.chapterActs, this.act.id)
+      : dynastyAfterCleared(this.chapterActs, this.save.achievements);
+    const nodeDefs = this.act?.nodes.map((id) => this.bundle.nodes.find((n) => n.id === id) ?? { params: {} }) ?? [];
+    const taiping = taipingPresetAt(this.act, nodeDefs, this.nodeIndex);
     emitHud({
       hp: this.player.hp,
       maxHp: this.player.maxHp,
@@ -6340,10 +6793,13 @@ export class LevelScene extends Phaser.Scene {
       weaponName: w?.name ?? '—',
       knowledgeCount: this.save.knowledge.length,
       cannonLeftMs: Math.max(0, this.cannonCd),
-      dynasty: this.save.progress.dynasty ?? DYNASTY_MAX,
+      dynasty,
       defeated: this.defeated,
+      // 太平军血条只在用到它的幕里推给 HUD（其它幕不传 = 那一行整块不出现）
+      ...(taiping !== undefined ? { taiping } : {}),
     });
   }
+
 }
 
 /* ==================== 小工具 ==================== */

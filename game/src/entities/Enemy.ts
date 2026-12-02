@@ -9,7 +9,7 @@ import type { MapRenderer } from '../gfx/MapRenderer';
 import { PALETTE, SHIP_ART_SETS, SHIP_TEX, TILE, unitArtOf } from '../core/constants';
 import { presenceOf, meleeSwingHits, type PresenceDef } from '../core/combatPresence';
 import { makePresenceAura, spawnDebris } from '../gfx/CombatFx';
-import { computeDamage, type Rng } from '../core/balance';
+import { computeDamage, normalizeDamage, type Rng } from '../core/balance';
 import { advanceWithCollision, ENEMY_FOOT, isFootBlocked } from '../core/space';
 import type { BalanceConfig, BossPhase, EnemyDef } from '../core/types';
 import { FONT_UI } from '../gfx/TextStyle';
@@ -375,10 +375,17 @@ export class Enemy {
    */
   onFinalStrike: ((e: Enemy) => void) | null = null;
 
+  /**
+   * 挨打。**所有对怪伤害的唯一入口**（近战扇形 / 投射物 / 剑气 / 炮火都走到这里），
+   * 所以取整也收在这一处：调用方有的给 `computeDamage()` 的整数，有的给
+   * 「攻击力 × 倍率 × 各种加成」的浮点乘积（剑气就是这么给的）。以前直接拿浮点减血，
+   * 怪物血量变成 43.150000000000006，头顶飘字写着 `21.849999999999998`。
+   */
   takeDamage(damage: number, crit: boolean, cfg: BalanceConfig): boolean {
     if (!this.alive) return false;
+    const dmg = normalizeDamage(damage);
     const prevHp = this.hp;
-    this.hp = Math.max(0, this.hp - damage);
+    this.hp = Math.max(0, this.hp - dmg);
     // 闪白时长按档位：杂鱼 40ms 一闪就没，Boss 110ms 能看出「这一下他扛住了」
     this.rig.hitFlash(crit ? Math.max(110, this.presence.flashMs + 30) : this.presence.flashMs);
     // 血条抖动只在「打得动」的目标上出现（Boss 的 knockResist = 1，这条恒为 0）
@@ -393,8 +400,8 @@ export class Enemy {
       this.hp = 0;
     }
 
-    // 数字飘字
-    this.spawnDamageText(damage, crit);
+    // 数字飘字：传取整后的那一份，屏幕上不该出现小数
+    this.spawnDamageText(dmg, crit);
 
     if (this.hp <= 0) {
       this.alive = false;
@@ -420,7 +427,7 @@ export class Enemy {
 
   private spawnDamageText(damage: number, crit: boolean): void {
     const t = this.scene.add
-      .text(this.x, this.y - 22, String(damage), {
+      .text(this.x, this.y - 22, String(Math.round(damage)), {
         fontFamily: FONT_UI,
         fontSize: crit ? '14px' : '10px',
         color: crit ? '#E85C4A' : '#F2EDE4',

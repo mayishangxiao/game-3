@@ -379,10 +379,24 @@
         <div id="dom-hud" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:30;">
           <div id="dom-hud-panel" style="position:absolute;left:0;top:0;display:none;background:rgba(13,11,20,.55);padding:2px 6px;max-width:62%;">
             <div id="dom-hud-dynasty" style="color:#F0C419;font:12px/1.3 sans-serif;display:none;"></div>
+            <!-- 清王朝血条的色块也搬到 DOM（v3.0）：canvas 那份是按逻辑坐标画的，2 倍后缓冲下
+                 屏幕高度翻倍，红条会横向切过战役条第二行文字（实拍里「第二幕 · 事变①」被切了一刀）。
+                 DOM 版和上面的文字同一套 CSS 像素，字号行高怎么改都不会错位。 -->
+            <div id="dom-hud-dynbar" style="display:none;width:96px;height:5px;background:#2F2B45;border:1px solid #0D0B14;box-sizing:border-box;margin:2px 0 3px;">
+              <div id="dom-hud-dynfill" style="height:100%;width:100%;background:#E85C4A;"></div>
+            </div>
             <div id="dom-hud-scene" style="color:#F2EDE4;font:12px/1.5 sans-serif;"></div>
             <div id="dom-hud-detail" style="color:#C2BCD1;font:12px/1.4 sans-serif;"></div>
           </div>
           <div id="dom-hud-objective" style="position:absolute;left:4px;top:42%;background:rgba(13,11,20,.9);color:#F0C419;font:13px/1.4 sans-serif;padding:2px 6px;display:none;max-width:72%;"></div>
+          <!-- 太平军血条（v3.0）：只在《太平天国运动》这一幕出现，顶部居中、独立定位，
+               不挤左上角「清王朝 + 战役名」那一块，所以不会和场景标签抢行高。 -->
+          <div id="dom-hud-taiping" style="display:none;position:absolute;left:50%;top:2px;transform:translateX(-50%);text-align:center;pointer-events:none;">
+            <div id="dom-hud-taiping-label" style="color:#E8A08C;font:12px/1.25 sans-serif;margin-bottom:2px;text-shadow:0 1px 0 #0D0B14;background:rgba(13,11,20,.45);padding:0 4px;border-radius:2px;"></div>
+            <div style="width:96px;height:5px;background:#2F2B45;border:1px solid #0D0B14;box-sizing:border-box;">
+              <div id="dom-hud-taiping-fill" style="height:100%;width:100%;background:#C62828;"></div>
+            </div>
+          </div>
           <div id="dom-hud-level" style="position:absolute;left:20%;bottom:3px;color:#C2BCD1;font:13px/1 sans-serif;display:none;"></div>
           <div id="dom-hud-weapon" style="position:absolute;right:6px;bottom:3px;color:#F2EDE4;font:13px/1 sans-serif;display:none;"></div>
           <div id="dom-toast" style="position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);background:rgba(13,11,20,.9);color:#F2EDE4;font:18px/1.4 sans-serif;padding:3px 8px;display:none;white-space:nowrap;"></div>

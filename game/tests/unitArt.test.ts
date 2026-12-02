@@ -209,4 +209,24 @@ describe('兵种小人贴图（v1.9.1）', () => {
     expect(unitArtOf('en_unknown_thing')).toBe('uk_infantry');
     expect(unitArtOf('')).toBe('uk_infantry');
   });
+
+  it('每幕 `player_unit` 都指向一个真存在的兵种（v3.1）', () => {
+    // 玩家换皮是数据驱动的（`act.player_unit` → `PlayerConfig.unit`），写错一个字母
+    // 不会报错，只会在战斗里静默退回矩形小人。第一幕是 `qing_shuiyong`，
+    // 第二幕是 `taiping_soldier`；三/四/五幕不写，走缺省 `qing_officer`。
+    const dir = join(PUBLIC, 'data', 'acts');
+    const bad: string[] = [];
+    const seen: string[] = [];
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+      const raw = JSON.parse(readFileSync(join(dir, file), 'utf8')) as { id?: string; player_unit?: string };
+      if (!raw.player_unit) continue;
+      seen.push(`${raw.id}=${raw.player_unit}`);
+      if (!(raw.player_unit in UNIT_ART)) bad.push(`${file}: ${raw.player_unit} 不在 UNIT_ART`);
+      else for (const f of FACINGS) {
+        if (!existsSync(join(ART_DIR, `${raw.player_unit}_${f}.png`))) bad.push(`${file}: 缺 ${raw.player_unit}_${f}.png`);
+      }
+    }
+    expect(bad).toEqual([]);
+    expect(seen.sort()).toEqual(['ch00_act1=qing_shuiyong', 'ch00_act2=taiping_soldier']);
+  });
 });

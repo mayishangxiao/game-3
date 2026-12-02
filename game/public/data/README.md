@@ -12,8 +12,8 @@
 | `chapters/ch00.json` | 章节元数据：名称、年代、主角链、长廊地图、完成度权重 | 1 | `id` |
 | `acts/ch00_act1.json` `acts/ch00_act2.json` `acts/ch00_act3.json` `acts/ch00_act4.json` `acts/ch00_act5.json` | 幕定义：`events[]` `nodes[]` `map_refs[]` 顺序、原型（主/次）、首通奖励、`exp_base`、**`year_label`（长廊年代石柱）**、**`dynasty_after`（通关后国运落在几）** | 5 | `id` |
 | `nodes/nodes_ch00.json` | 节点（关卡内的一次挑战）：`type` = explore/combat/cutscene/choice/escort/management + `params` | 20 | `id` |
-| `events/events_ch00.json` | 历史事件卡（图鉴条目 + 关卡题材）：时间、地点、人物、文献、结果、五要素核对 | 24 | `id` |
-| `knowledge/knowledge_all.json` | 知识卡：摘要/详解/出处/标签/**`links`（因果边，图谱玩法就靠它，只能指向事件卡 id）** | 25 | `id` |
+| `events/events_ch00.json` | 历史事件卡（图鉴条目 + 关卡题材）：时间、地点、人物、文献、结果、五要素核对 | 21 | `id` |
+| `knowledge/knowledge_all.json` | 知识卡：摘要/详解/出处/标签/**`links`（因果边，图谱玩法就靠它，只能指向事件卡 id）** | 22 | `id` |
 | `enemies/enemies_ch00.json` | 敌人：`tier` `hp_base` `atk_base` `def_base` `spd` `ai_params`（`attack_cooldown_ms` = 出手间隔）、`boss_phases`、**`final_strike`（Boss 半血剧情杀）**、`color` `size`、**`ship_art`（`body:'ship'` 时选 6 帧贴图集：`steamfrigate` 第一幕英舰 / `yoshino` 第三幕日舰吉野号；缺省回落英舰帧）** | 23 | `id` |
 | `equipment/items_base.json` | 装备模板：`slot` `quality` `stat` `base_value` `quality_multiplier` `source`，武器模板可选 `weapon_ref`（指向 `config.json.weapons`，进关卡真的换武器；见 `design/03_systems.md` 4.3.7） | 16 | `id` |
 | `equipment/drops.json` | 掉落规则：按来源类型的掉率、部位权重、品质权重；`pity` 保底参数 | 5 条规则 | `rules[].source_type` |
@@ -112,8 +112,8 @@ dungeons[].unlock_act  ──▶ index.chapters[0].acts 里真实存在的幕 id
 | `maps/map_dg01_alley.json` | 副本「租界暗巷」（上下砖墙夹出的窄巷） | `tools/gen_maps_dungeon.py` |
 | `maps/map_dg02_bandit.json` | 副本「广州城外匪寨」（寨门广场 + 高台） | `tools/gen_maps_dungeon.py` |
 | `maps/map_dg03_dock.json` | 副本「沪上码头」（空地 + 货箱堆 + 吊机） | `tools/gen_maps_dungeon.py` |
-| `maps/map_ch00_tp_village.json` | 太平天国专题 · 村落「金田村」（护送 / 探索），图块集 `tp_act2`；已接入 `nd_1851_jintian_escort` | `tools/gen_taiping_tilemap.py` |
-| `maps/map_ch00_tp_city.json` | 太平天国专题 · 城池「天京城」（经营 / 管理 / 对话）；已接入 `nd_1853_tianjing_manage` | `tools/gen_taiping_tilemap.py` |
+| `maps/map_ch00_tp_village.json` | 太平天国专题 · 村落「金田村」（战斗，`nd_1851_jintian_uprising` 第一幕） | `tools/gen_taiping_tilemap.py` |
+| `maps/map_ch00_tp_city.json` | 太平天国专题 · 城池「天京城」（战斗，天京事变 ①②③ 三场共用） | `tools/gen_taiping_tilemap.py` |
 | `maps/map_ch00_tp_battlefield.json` | 太平天国专题 · 战场「天京城墙夜战」（Boss 战，`sky_rows=4` + `battle_scars`）；已接入 `nd_1864_tianjing_fall` | `tools/gen_taiping_tilemap.py` |
 | `maps/map_ch00_act3_sea.json` | 海战专题 · 「黄海 · 大东沟海面」（Boss 战，`tp_sea` 图集 + `sky_rows=4` + `boss_anchor`）；已接入 `nd_1894_jiawu_battle` | `tools/gen_sea_map.py` |
 
@@ -176,6 +176,7 @@ dungeons[].unlock_act  ──▶ index.chapters[0].acts 里真实存在的幕 id
 
 - `dialogues/dlg_ch00.json`：`npcs` 是**唯一显示名表**；每个块写 `participants`，**每一行**都写 `speaker`（多人对话靠它标归属，缺一句 `tests/sceneDialogue.test.ts` 就红）。老块没写 `participants` 时由逐句 speaker 兜底，但新增块一律写全。
 - `nodes/nodes_ch00.json`：`dialogue_ref` = 开场、`outro_dialogue_ref` = 收尾、`participants` = 两段人物的并集。少任何一个，场景就会退回「只在开头两句、打完直接跳手工处理」。
+- **《太平天国运动》五仗的小兵按翻倍配置出怪**：`mob` 档的 `en_qing_green` / `en_taiping_bing` 逐波翻倍（金田 4/3/3 → 8/6/6，天京事变 3/4、4/3、4/4 → 6/8、8/6、8/8，天京陷落 5/4/3 → 10/8/6）；正规军 / 远程 / 精英 / Boss 不动，判据在 `tests/taiping.test.ts`。
 - `dungeons/dungeons.json`：副本同样是这三件套；开场对白读完才放第一波，通关结算面板之前必播收尾对白。
 - `events/events_ch00.json`：`figures` 不许为空，人物 id 都要能在 `npcs` 查到显示名。
 - 逐场清单、说话顺序与改动摘要见 `design/14_scene_dialogue_roster.md`。

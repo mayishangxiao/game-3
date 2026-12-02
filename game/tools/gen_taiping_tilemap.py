@@ -490,10 +490,15 @@ def build_village():
         for x in range(W):
             put(L, "terrain", x, y, tid("tp_terrain_grass_00") if (x * 7 + y * 3) % 5 else tid("tp_terrain_grass_01"))
     # 上下山林边界（各 2 行）
+    # **竹丛在图集里是可穿装饰**（`tileset.json` collidable=false；村里另有 10 格实例就是可走的）。
+    # 早先把整带无条件置 1，于是内部那两行（y=1 / y=14）里每隔三格的竹丛变成
+    # 「看得见竹子却撞得住」——甲方截图报的 19 格空气墙就是它们。
+    # 边框行（0 / H-1）必须照旧封死：那是地图边界，通了就直接走出图。
     for x in range(W):
         for y in (0, 1, H - 2, H - 1):
-            put(L, "decoration", x, y, tid("tp_deco_pine") if (x + y) % 3 else tid("tp_deco_bamboo"))
-            L["collision"][y][x] = 1
+            bamboo = (x + y) % 3 == 0
+            put(L, "decoration", x, y, tid("tp_deco_bamboo") if bamboo else tid("tp_deco_pine"))
+            L["collision"][y][x] = 1 if (y in (0, H - 1) or not bamboo) else 0
     for y in range(H):
         for x in (0, W - 1):
             put(L, "decoration", x, y, tid("tp_deco_pine"))

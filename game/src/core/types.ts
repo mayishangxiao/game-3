@@ -3,6 +3,8 @@
  * 字段名与设计书保持一致，便于直接把 JSON 当作文档校对对象。
  */
 
+import type { TileStyle } from './tileStyle';
+
 /* ============ 5.2.1 index.json ============ */
 
 export interface ChapterMeta {
@@ -62,6 +64,24 @@ export interface ActDef {
    * 用绝对值 = 每幕结束都回到史实刻度，终局必然归零（清帝退位）。
    */
   dynasty_after?: number;
+  /**
+   * 进入这一幕时太平军血条回到几（绝对值，0–100）。只有用到太平军血条的幕才写。
+   *
+   * 和 `dynasty_after` 同一个理由：重打这一幕时不能从上一轮的残血开始，
+   * 但也不能在别的幕里把这条数字随手抹掉。
+   */
+  taiping_start?: number;
+  /**
+   * 通关这一幕时太平军血条落在几（绝对值，0–100）：天京陷落 = 0。
+   */
+  taiping_after?: number;
+  /**
+   * 这一幕玩家用的兵种贴图（`UNIT_ART` 的键）。缺省是清军亲兵 `qing_officer`。
+   *
+   * 太平天国三幕里玩家是太平军，红巾蓝号衣一眼看得出来；不改这一项的话，
+   * 打天京事变时玩家会顶着一身清军号衣，和对面分不清。
+   */
+  player_unit?: string;
 }
 
 /* ============ 7.2.4 events/events_chXX.json ============ */
@@ -192,6 +212,15 @@ export interface ShipDuelDef {
 export interface BannerDef {
   /** 精确到月，例如「1841 年 2 月」 */
   time: string;
+  /**
+   * **事件名**（v3.21）：写清「这一仗是什么事」，包含关键人物 / 阵营 / 冲突 / 历史节点，
+   * 例如「天王洪秀全 vs 东王杨秀清」「金田起义 · 拜上帝会团营」。
+   *
+   * 甲方原话：「不要[只]说地点，给我写上事件名称，有信息量」——只写「天京 · 天王府」
+   * 时玩家分不出天京事变的三段各是哪一段。卡片上它排在时间下面当第二行大字，
+   * 地点退成第三行小字。文案要短（`tests/introCard.test.ts` 锁 ≤13em），否则折行。
+   */
+  event?: string;
   /** 地点，例如「虎门 · 威远炮台」 */
   place: string;
   /** 我方兵力/装备，例如「广东水师 · 岸炮 60 门」 */
@@ -220,6 +249,14 @@ export interface PowerCompareDef {
   enemy: string;
   /** 结论行，例如「差距：它的炮够得着我，我的炮够不着它的要害。」 */
   gap?: string;
+  /**
+   * 「这一仗的分量」：可选的一行灰色小字，排在结论行下面。
+   *
+   * 用来交代**意义与影响**（这一战后来怎么了、改变了什么），不讲参数。
+   * 12px 灰字、层级比结论行低，读作补白而不是第二条结论；命中不了的战役可以不写。
+   * 例：「此后十四年，战火燃遍十八省，清廷再未安稳。」
+   */
+  impact?: string;
 }
 
 /* ============ 7.2.6 maps/map_*.json ============ */
@@ -237,6 +274,15 @@ export interface MapDef {
   tileset: string;
   /** 瓦片号 → 颜色的映射（占位美术阶段使用；接入图集后替换为帧索引） */
   tile_colors: Record<string, string>;
+  /**
+   * 瓦片号 → 材质（海/沙/石/木/素色），覆盖按颜色推断的结果（v3.22 起真的会读）。
+   *
+   * 用途是「同一套色号里个别瓦片要单独说清材质」——例如某块蓝是浅滩不是深海、
+   * 某块灰是木栈道不是石头。写了只影响这一张图；不写就走 `tileStyleOfHex` 的色阶。
+   * 注：装图集（`tileset` 能加载）的地图地面由拼版帧绘制，这里只影响
+   * 「是不是水（能不能走）」与图集缺失时的回落绘制。
+   */
+  tile_styles?: Record<string, TileStyle>;
   layers: MapLayer[];
   /** 出生点（格坐标） */
   spawn: { x: number; y: number };
@@ -520,6 +566,18 @@ export interface BalanceConfig {
   skills?: { humen_cannon: CannonParams };
   /** 波次强化数值；缺省时 core/waveUpgrade.ts 用 DEFAULT_WAVE_UPGRADE_TUNING 兜底 */
   wave_upgrade?: WaveUpgradeTuning;
+  /**
+   * 波次强度递增（`config.json → wave_scale`）。
+   * 玩家每清一波就三选一强化，敌人不跟着涨就会「越打越轻松」；
+   * 缺省时 core/balance.ts 用 DEFAULT_WAVE_SCALE 兜底（老配置行为不变）。
+   */
+  wave_scale?: WaveScaleTuning;
+  /**
+   * 敌人整体压迫感（`config.json → enemy_pressure`，v3.25）。
+   * 玩家弹幕分成两档之后，敌人一侧同步加压：更多兵、打得更快、更疼、更硬。
+   * 缺省时 core/balance.ts 用 DEFAULT_ENEMY_PRESSURE 兜底。
+   */
+  enemy_pressure?: EnemyPressureTuning;
   ui: {
     dialog_speed: number;
     text_chars_per_line: number;
@@ -609,6 +667,49 @@ export interface WaveUpgradeTuning {
   };
 }
 
+/**
+ * 波次强度递增（`config.json → wave_scale`）。
+ *
+ * 为什么需要它：`wave_upgrade` 让玩家每清一波就变强（齐射多一行、攻速 +8% …），
+ * 而敌人属性只跟**关卡等级**走，同一关里四波兵一模一样——后半程就成了砍瓜切菜。
+ * 这里按 0 起的波次序号线性加一点基准属性，让「越往后越硬」和「越往后越强」同步。
+ *
+ * 第 1 波（序号 0）**恒等于 ×1**，所以老配置 / 老存档的手感一个字节都不变。
+ */
+export interface WaveScaleTuning {
+  /** 每推进一波，HP 增加的比例（线性叠加，不乘方） */
+  hp_per_wave: number;
+  /** 每推进一波，攻击力增加的比例 */
+  atk_per_wave: number;
+  /** 每推进一波，防御力增加的比例（减伤项，通常远小于 HP） */
+  def_per_wave: number;
+  /** 最多计到第几波（序号上限）；波数再多的副本也不会无限叠 */
+  max_waves: number;
+}
+
+/* ============ 敌人整体加压（v3.25） ============ */
+
+/**
+ * 敌人压迫感总开关（`config.json → enemy_pressure`）。
+ *
+ * 与 `wave_scale` 的区别：`wave_scale` 是「同一关里越往后越硬」，这里是
+ * **整场战役统一抬一档**（数量 / 攻击间隔 / 攻击力 / 生命），用来对冲我方弹幕
+ * 两档化之后前期的「太软」。所有倍率都以 1 为原值，缺字段按 1 处理。
+ *
+ * 只作用于**战役战斗**（`mode==='combat'` 且非副本）；护送与副本不加压，
+ * Boss 也不加压（它的基准已是精英 ×6.7）。
+ */
+export interface EnemyPressureTuning {
+  /** 生命倍率（1 = 原样） */
+  hp_mult: number;
+  /** 攻击力倍率（近战掉血与远程弹都读它） */
+  atk_mult: number;
+  /** 攻击频率倍率：>1 = 打得更勤（前摇与冷却都除以它，各有 60ms 下限） */
+  attack_speed_mult: number;
+  /** 每波每组的生成数量倍率（向上取整，至少 1 个） */
+  count_mult: number;
+}
+
 /* ============ 副本（可重复刷） ============ */
 
 export interface DungeonSpawn {
@@ -682,6 +783,14 @@ export interface SaveData {
      * 0–100，缺省 100；贯穿鸦片战争→太平天国→洋务运动→戊戌变法→辛亥革命。
      */
     dynasty?: number;
+    /**
+     * 太平军的「血条」：只在《太平天国运动》这一幕里生效（0–100，缺省 100）。
+     *
+     * 为什么要单开一条而不是复用 `dynasty`：这两条是**对立的**——天京事变里
+     * 太平军自己人杀自己人，清王朝一点没掉；天京殉国时太平军归零，清王朝才掉。
+     * 合成一条数字就说不清「谁在流血」。
+     */
+    taiping?: number;
   };
   equipment: Partial<Record<Slot, ItemInstance | null>>;
   inventory: ItemInstance[];

@@ -80,10 +80,37 @@ describe('空气墙清理', () => {
     expect(pool).toHaveLength(28);
   });
 
-  it('第一幕战场除边界与池子外没有内部实心格', () => {
+  it('第一幕战场除边界、池子与海面外没有内部实心格', () => {
+    // v3.6：act1b 右侧那片海写进了碰撞层（原来能走进浪里），水是看得见的，
+    // 所以「内部一格不挡」要放行海面；其余任何内部实心格仍然是 bug。
     const def = load('map_ch00_act1b');
     const col = collision(def);
-    const inner = col.slice(1, -1).flatMap((row) => row.slice(1, -1)).filter(Boolean);
+    const raw = JSON.parse(
+      fs.readFileSync(path.join(mapsDir, 'map_ch00_act1b.json'), 'utf8'),
+    ) as {
+      tile_colors?: Record<string, string>;
+      tile_styles?: Record<string, string>;
+      layers: { name: string; data: number[][] }[];
+    };
+    const gnd = raw.layers.find((l) => l.name === 'ground')!.data;
+    const isSea = (x: number, y: number): boolean => {
+      const tile = gnd[y][x];
+      if (!tile) return false;
+      const override = raw.tile_styles?.[String(tile)];
+      if (override) return override === 'sea';
+      const hex = raw.tile_colors?.[String(tile)];
+      if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return false;
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return b - r >= 60 && b - g >= 20;
+    };
+    const inner: [number, number][] = [];
+    for (let y = 1; y < col.length - 1; y++) {
+      for (let x = 1; x < col[y].length - 1; x++) {
+        if (col[y][x] !== 0 && !isSea(x, y)) inner.push([x, y]);
+      }
+    }
     expect(inner).toHaveLength(0);
   });
 

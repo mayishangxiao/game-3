@@ -33,6 +33,13 @@ let hudObjective: HTMLDivElement | null = null;
 let hudPanel: HTMLDivElement | null = null;
 let hudDetail: HTMLDivElement | null = null;
 let hudDynasty: HTMLDivElement | null = null;
+/** 清王朝血条的色块（v3.0 从 canvas 搬过来，见 index.html 注释） */
+let hudDynBar: HTMLDivElement | null = null;
+let hudDynFill: HTMLDivElement | null = null;
+/** 太平军血条（v3.0）：顶部居中的「我方」血条，只在《太平天国运动》这一幕出现 */
+let hudTaiping: HTMLDivElement | null = null;
+let hudTaipingLabel: HTMLDivElement | null = null;
+let hudTaipingFill: HTMLDivElement | null = null;
 let hudLevel: HTMLDivElement | null = null;
 let hudWeapon: HTMLDivElement | null = null;
 let toast: HTMLDivElement | null = null;
@@ -64,6 +71,11 @@ function ensure(): void {
   hudPanel = ui.querySelector('#dom-hud-panel') as HTMLDivElement;
   hudDetail = ui.querySelector('#dom-hud-detail') as HTMLDivElement;
   hudDynasty = ui.querySelector('#dom-hud-dynasty') as HTMLDivElement;
+  hudDynBar = ui.querySelector('#dom-hud-dynbar') as HTMLDivElement | null;
+  hudDynFill = ui.querySelector('#dom-hud-dynfill') as HTMLDivElement | null;
+  hudTaiping = ui.querySelector('#dom-hud-taiping') as HTMLDivElement | null;
+  hudTaipingLabel = ui.querySelector('#dom-hud-taiping-label') as HTMLDivElement | null;
+  hudTaipingFill = ui.querySelector('#dom-hud-taiping-fill') as HTMLDivElement | null;
   hudLevel = ui.querySelector('#dom-hud-level') as HTMLDivElement;
   hudWeapon = ui.querySelector('#dom-hud-weapon') as HTMLDivElement;
   toast = ui.querySelector('#dom-toast') as HTMLDivElement;
@@ -192,12 +204,24 @@ export function setHudObjective(text: string): void {
   hudObjective.textContent = text;
 }
 
-export function setHudDynasty(text: string, defeated: boolean): void {
+/**
+ * 左上角「清王朝 xx」+ 血条。
+ *
+ * @param ratio 剩余比例（0~1）。血条搬到 DOM 后由这里一起画，不再让 canvas 那份
+ *              按逻辑坐标去对 CSS 像素——两者缩放比不同，一定会错位。
+ */
+export function setHudDynasty(text: string, defeated: boolean, ratio = 1): void {
   ensure();
   if (!hudDynasty) return;
   hudDynasty.style.display = text ? 'block' : 'none';
   hudDynasty.textContent = defeated ? `${text} 战败` : text;
   hudDynasty.style.color = defeated ? '#E85C4A' : '#F0C419';
+  if (!hudDynBar || !hudDynFill) return;
+  hudDynBar.style.display = text ? 'block' : 'none';
+  const r = Math.max(0, Math.min(1, ratio));
+  hudDynFill.style.width = `${(r * 100).toFixed(1)}%`;
+  // 低于 35 转暗红，和 canvas 时代（PALETTE.redDark / redBright）的分档一致
+  hudDynFill.style.background = r < 0.35 ? '#8C1C1C' : '#E85C4A';
 }
 
 export function setHudLevel(text: string): void {
@@ -257,11 +281,28 @@ export function showAutoSaveStatus(reason: AutoSaveReason): void {
 
 export function setHudVisible(v: boolean): void {
   ensure();
-  const nodes = [hudPanel, hudObjective, hudLevel, hudWeapon, hudDynasty, autoSaveBadge];
+  const nodes = [hudPanel, hudObjective, hudLevel, hudWeapon, hudDynasty, hudDynBar, hudTaiping, autoSaveBadge];
   for (const n of nodes) {
     if (!n) continue;
     n.style.visibility = v ? 'visible' : 'hidden';
   }
+}
+
+/**
+ * 太平军血条（v3.0）。
+ *
+ * `text` 传空串 = 整块收掉（别的幕不显示「我方血条」）。
+ * 血条宽度跟着 0–100 走，见底（0）时整条压暗并转灰红，读作「打光了」。
+ */
+export function setHudTaiping(text: string, ratio: number): void {
+  ensure();
+  if (!hudTaiping || !hudTaipingLabel || !hudTaipingFill) return;
+  hudTaiping.style.display = text ? 'block' : 'none';
+  if (!text) return;
+  hudTaipingLabel.textContent = text;
+  const r = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+  hudTaipingFill.style.width = `${Math.max(0, r * 100)}%`;
+  hudTaipingFill.style.background = r <= 0 ? '#6B6489' : r < 0.35 ? '#E85C4A' : '#C62828';
 }
 
 export function showTitle(): void {

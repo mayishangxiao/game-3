@@ -18,11 +18,15 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  BOSS_SHAKE_COALESCE_MS,
   PRESENCE_TIERS,
   hitStopFor,
   knockScale,
+  nextBossShakeReadyAt,
   presenceOf,
+  shouldBossShake,
 } from '../src/core/combatPresence';
+import { PLAYER_SHOT_FX } from '../src/core/constants';
 
 const ROOT = process.cwd();
 const src = (rel: string): string => readFileSync(join(ROOT, 'src', rel), 'utf8');
@@ -173,5 +177,107 @@ describe('尸体延时清理与相机基准（v2.8 巡检挖出的两个回归�
     // 硬编码 1 的两处都是线上事故现场，别再写回来
     expect(scene).not.toContain('cameras.main.setZoom(1)');
     expect(scene).not.toContain('cam.zoomTo(1, 520');
+  });
+});
+
+describe('Boss 命中震屏：收一档 + 合并窗口（v3.3）', () => {
+  it('Boss 震动幅度 / 时长收一档，但仍明显强于精英（不倒挂）', () => {
+    const boss = presenceOf('boss');
+    const elite = presenceOf('elite');
+    // 修复前 150ms / 0.0065：Boss 战 2—3 刀每秒，105→150ms 的震动几乎没停过。
+    expect(boss.shakeMs).toBeLessThanOrEqual(120);
+    expect(boss.shakeMs).toBeGreaterThanOrEqual(80);
+    expect(boss.shakeAmp).toBeLessThanOrEqual(0.005);
+    // 保留基本打击反馈：砍 Boss 仍必须比砍精英重，只是不再晃得难受
+    expect(boss.shakeAmp).toBeGreaterThan(elite.shakeAmp);
+    expect(boss.shakeMs).toBeGreaterThan(elite.shakeMs);
+  });
+
+  it('窗口内不重复震（多段命中不会把镜头续着摇），窗口外照震', () => {
+    expect(BOSS_SHAKE_COALESCE_MS).toBeGreaterThan(0);
+    // 必须短于腰刀的一刀间隔（450ms）：正常单砍一刀不许被吞掉
+    expect(BOSS_SHAKE_COALESCE_MS).toBeLessThan(450);
+    let ready = 0;
+    expect(shouldBossShake(1000, ready)).toBe(true);
+    ready = nextBossShakeReadyAt(1000);
+    expect(ready).toBe(1000 + BOSS_SHAKE_COALESCE_MS);
+    // 同一刀里的多段命中 / 极快武器：一律合并
+    expect(shouldBossShake(1000, ready)).toBe(false);
+    expect(shouldBossShake(1050, ready)).toBe(false);
+    expect(shouldBossShake(ready - 1, ready)).toBe(false);
+    // 窗口一过立刻恢复
+    expect(shouldBossShake(ready, ready)).toBe(true);
+  });
+
+  it('精英档同比例收：仍有震动、仍强于远程兵，又弱于 Boss', () => {
+    const elite = presenceOf('elite');
+    const ranged = presenceOf('ranged');
+    // 修复前 90ms / 0.004；跟着 Boss 一档 −30% 到 63ms / 0.0028。
+    expect(elite.shakeMs).toBeLessThanOrEqual(70);
+    expect(elite.shakeMs).toBeGreaterThanOrEqual(50);
+    expect(elite.shakeAmp).toBeLessThanOrEqual(0.003);
+    // 不许调到「没反馈」：必须仍比远程兵重（远程是 60ms / 0.002）
+    expect(elite.shakeMs).toBeGreaterThan(ranged.shakeMs);
+    expect(elite.shakeAmp).toBeGreaterThan(ranged.shakeAmp);
+    // 也不许追平 Boss，否则「精英 / Boss」的手感差距就没了
+    expect(elite.shakeAmp).toBeLessThan(presenceOf('boss').shakeAmp);
+  });
+
+  it('引擎接线：命中震屏只有一个入口，Boss 档必须过窗口', () => {
+    const scene = src('scenes/LevelScene.ts');
+    expect(scene).toContain('private playHitShake(tier: EnemyTier, ms: number, amp: number)');
+    expect(scene).toContain("if (tier === 'boss') {");
+    expect(scene).toContain('shouldBossShake(now, this.bossShakeReadyAt)');
+    // 打敌人 / 被敌人打都必须走统一入口，不许各调一次 camera.shake
+    expect(scene).not.toContain('this.cameras.main.shake(p.shakeMs, p.shakeAmp)');
+    expect(scene).toContain('this.bossShakeReadyAt = 0');
+  });
+});
+
+describe('我方投射物的可见度与冲击反馈（v3.17）', () => {
+  it('弹体尺寸、闪光和扩散都够大，但时长与震动仍被性能上限夹住', () => {
+    const fx = PLAYER_SHOT_FX;
+    // 甲方点名「像细小颗粒」：6×3 裸色块不许回来，弹身至少 10×5，
+    // 剑气要更长一截；但对照 16px 格宽，弹身也不许膨胀到一格以上。
+    expect(fx.bodyW).toBeGreaterThanOrEqual(10);
+    expect(fx.bodyH).toBeGreaterThanOrEqual(5);
+    expect(fx.bodyW).toBeLessThanOrEqual(16);
+    expect(fx.waveW).toBeGreaterThan(fx.bodyW);
+    // 闪光 / 扩散必须是"看得见的一拍"，不能长到连射时糊成白屏。
+    expect(fx.muzzleMs).toBeGreaterThanOrEqual(100);
+    expect(fx.muzzleMs).toBeLessThanOrEqual(220);
+    expect(fx.ringMs).toBeGreaterThanOrEqual(150);
+    expect(fx.ringMs).toBeLessThanOrEqual(300);
+    expect(fx.ringRadius).toBeGreaterThanOrEqual(12);
+    // 命中火花在档位之上放大，但 spawnHitSpark 仍有 Math.min(12) 的硬上限。
+    expect(fx.sparkScale).toBeGreaterThan(1);
+    expect(fx.sparkBonus).toBeGreaterThan(0);
+    // 微震必须小于精英档 63ms/0.0028，且有合并窗口防连射持续抖屏。
+    expect(fx.shakeMs).toBeLessThan(presenceOf('elite').shakeMs);
+    expect(fx.shakeAmp).toBeLessThan(presenceOf('elite').shakeAmp);
+    expect(fx.shakeAmp).toBeGreaterThan(0);
+    expect(fx.shakeCoalesceMs).toBeGreaterThanOrEqual(80);
+    expect(fx.shakeCoalesceMs).toBeLessThanOrEqual(150);
+  });
+
+  it('场景接线：从身体中心发射、出手闪光、命中扩散，震动仍只走统一入口', () => {
+    const fx = src('gfx/CombatFx.ts');
+    expect(fx).toContain('export function makePlayerShot(');
+    expect(fx).toContain('export function spawnMuzzleFlash(');
+    expect(fx).toContain('export function spawnImpactBurst(');
+    // 弹体四层都是整数像素矩形，不许换成粒子系统
+    expect(fx).not.toMatch(/add\.particles|ParticleEmitter/);
+    expect(fx).toContain('Math.min(12');
+
+    const scene = src('scenes/LevelScene.ts');
+    expect(scene).toContain('spawnMuzzleFlash(this, originX, originY, shotAngle, PALETTE.star)');
+    // 身体中心是 y−8（与 slashFx 同一基准），不许退回 y−2 那种偏下起点
+    expect(scene).toContain('const originY = this.player.y - 8 + dirY * 10;');
+    expect(scene).not.toContain('this.player.y - 2 + dirY * 6');
+    expect(scene).toContain('spawnImpactBurst(this, e.x, hitY, PALETTE.star)');
+    expect(scene).toContain('this.playHitShake(e.def.tier, fx.shakeMs, fx.shakeAmp)');
+    expect(scene).toContain('this.shotImpactShakeAt = now + fx.shakeCoalesceMs');
+    // 弹体销毁必须连 Container 的子层一起清，换关不能留孤儿
+    expect(scene).toContain('this.projectiles.forEach((p) => p.obj.destroy())');
   });
 });

@@ -288,9 +288,15 @@ async function main() {
     await sleep(200);
     assert(!(await evaluate("!!document.getElementById('hub-dungeon')")), '副本面板能关掉');
 
-    // ---- 点门只选中，不进去（此时相机还在起点，第一道门在屏幕内）----
+    // ---- 起点：第一幕要居中（左边留出半屏空白）；点门只选中，不进去 ----
     const targetIndex = 0;
-    await tap(110, 132);
+    const layout = await evaluate(`(() => {
+      const h = window.__dshGame.scene.getScene('Hub');
+      return { firstX: h.doors[0].x, camX: Math.round(h.camX) };
+    })()`);
+    report.layout = layout;
+    assert(Math.abs(layout.firstX - layout.camX - 240) <= 1, '起点第一幕居中（左侧留白半屏）');
+    await tap(layout.firstX - layout.camX, 132);
     const afterTap = await evaluate(`(() => {
       const h = window.__dshGame.scene.getScene('Hub');
       return {
@@ -321,6 +327,21 @@ async function main() {
     assert(afterSwipe.camX > before.camX + 40, '横滑能推动走廊（相机右移）');
     assert(afterSwipe.cursor !== before.cursor, '松手吸附到另一幕');
     assert(afterSwipe.active === true, '滑动不会误进关卡');
+
+    // ---- 反向滑到底：必须滑得回第一幕，而且它要落在屏幕正中 ----
+    await swipe(120, 460, 150);
+    const back = await evaluate(`(() => {
+      const h = window.__dshGame.scene.getScene('Hub');
+      return { cursor: h.cursor, camX: Math.round(h.camX), screenX: Math.round(h.doors[0].x - h.camX) };
+    })()`);
+    report.swipeBack = { afterSwipe, back };
+    await shot('hub-back-to-first.png');
+    assert(back.camX <= 1, '反向滑回相机起点（左侧留白被用完）');
+    assert(back.cursor === 0, '能滑回第一幕');
+    assert(Math.abs(back.screenX - 240) <= 2, '第一幕滑到屏幕正中');
+
+    // 再滑一次，保留下面「按确认进入滑动后选中的那一幕」的判据
+    await swipe(420, 120, 150);
 
     // ---- 按确认才进关卡（进的是滑动后选中的那一幕）----
     const selected = await evaluate(`(() => {

@@ -18,7 +18,8 @@ import { getSave, persist } from './BootScene';
 import { effectiveStats } from '../core/balance';
 import { dungeonUnlocked, getDungeonState } from '../core/dungeon';
 import { DYNASTY_MAX } from '../core/cannon';
-import { camForX, doorAtPoint, dragCam, isSwipe, maxCamX, nearestDoorIndex } from '../core/hubNav';
+import { dynastyAfterCleared } from '../core/factionHealth';
+import { camForX, doorAtPoint, dragCam, hubDoorXs, isSwipe, maxCamX, nearestDoorIndex } from '../core/hubNav';
 import { emitToast } from '../core/EventBus';
 import type { ActDef, ChapterMeta, DungeonDef } from '../core/types';
 import { FONT_UI } from '../gfx/TextStyle';
@@ -47,9 +48,8 @@ const ACT_ROW_Y = 192;
 const BTN_ROW_Y = 224;
 const BTN_ROW_H = 28;
 const HINT_Y = 256;
-/** 门与门的水平间距（也是标签宽度上限的依据） */
-const DOOR_GAP = 118;
-const START_X = 110;
+// 门的横向坐标（左侧留白 + 门间距）在 core/hubNav.ts → HUB_LAYOUT / hubDoorXs，
+// 场景只负责画，测试用同一个真值；别在这里再写 START_X / DOOR_GAP。
 
 const FONT_CJK = "'PingFang SC','Microsoft YaHei',sans-serif";
 
@@ -153,6 +153,9 @@ export class HubScene extends Phaser.Scene {
 
   private async buildDoors(): Promise<void> {
     const all = this.meta.acts.map((a) => ({ id: a, implemented: true }));
+    // 第一幕落在 leftPad（= 屏宽一半），所以相机 0 位就是第一幕居中；
+    // 整条走廊从 0 开始而不是从第一幕开始，向左滑到底一定能回到它。
+    const doorXs = hubDoorXs(all.length);
 
     const acts: (ActDef | null)[] = await Promise.all(
       all.map(async (a) => {
@@ -165,7 +168,7 @@ export class HubScene extends Phaser.Scene {
     );
 
     all.forEach((a, i) => {
-      const x = START_X + i * DOOR_GAP;
+      const x = doorXs[i];
 
       // 年代石柱
       this.corridor.add(
@@ -405,7 +408,10 @@ export class HubScene extends Phaser.Scene {
    */
   private buildDynastyBar(): void {
     const s = getSave();
-    const dyn = Phaser.Math.Clamp(s.progress.dynasty ?? DYNASTY_MAX, 0, DYNASTY_MAX);
+    // 血条是配置的预设刻度：由已通关的幕推导，不读 progress.dynasty。
+    // 重打同一幕不会二次扣减；旧存档里残留的 0 / 62 也不会再显示出来。
+    const acts = this.actDefs.filter((a): a is ActDef => a !== null);
+    const dyn = dynastyAfterCleared(acts, s.achievements);
     const x = 8;
     const y = DYN_BAR_Y;
     const w = DYN_W;

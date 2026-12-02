@@ -87,6 +87,29 @@ async function gotoScene(key, data = {}) {
   );
 }
 
+/**
+ * 真键盘事件（`Input.dispatchKeyEvent`）。
+ * 不能用 `input.keyboard.emit('keydown-X')` 代替：那只是发事件，不会更新
+ * Phaser `Key._justDown`，也就测不出「面板关掉后补打一下」这类残留按键问题。
+ */
+async function keyTap(code, key, vk, hold = 70) {
+  await send('Input.dispatchKeyEvent', {
+    type: 'rawKeyDown',
+    code,
+    key,
+    windowsVirtualKeyCode: vk,
+    nativeVirtualKeyCode: vk,
+  });
+  await sleep(hold);
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    code,
+    key,
+    windowsVirtualKeyCode: vk,
+    nativeVirtualKeyCode: vk,
+  });
+}
+
 async function openGame(first) {
   if (!first) await send('Page.reload', { ignoreCache: true });
   await waitFor(async () => await evaluate("!!document.getElementById('tap-gate')"), 25000, 'gate');
@@ -98,13 +121,18 @@ async function openGame(first) {
   await sleep(700);
 }
 
-/** 当前腰刀 + 背包三件：弓 / 撬棍 / 无 weapon_ref 的坏数据 */
-async function seedSave() {
+/**
+ * 当前腰刀 + 背包三件：弓 / 撬棍 / 无 weapon_ref 的坏数据。
+ *
+ * **必须改进程内的 `LevelScene.save`**：写 localStorage 再 `Page.reload` 会被
+ * BootScene 的离页强写（`pagehide → flush`）用旧内存档盖掉。
+ */
+async function seedRuntime() {
   return await evaluate(`
     (function () {
-      var key = 'dsp_save_v1';
-      var s = JSON.parse(localStorage.getItem(key) || 'null');
-      if (!s) s = {};
+      var l = window.__dshGame.scene.getScene('Level');
+      var s = l.save;
+      if (!s) return 'no-save';
       function it(uid, base_id, name, quality, value, ref) {
         var o = { uid: uid, base_id: base_id, slot: 'weapon', quality: quality, name: name,
                   stat: 'atk', value: value, enhance: 0, affixes: [] };
@@ -120,7 +148,11 @@ async function seedSave() {
       ] };
       s.weapons = ['wp_dao'];
       s.scrap = 500;
-      localStorage.setItem(key, JSON.stringify(s));
+      delete s.selected_weapon;
+      // 装备槽改了之后要重算属性、重新解析「手上拿哪把」并刷新 HUD，
+      // 等价于进关卡那一步（少了它，player.atk 还是空槽时的基数，
+      // 「换弓 +3 ATK」会算成 +15）
+      l.syncPlayerAfterWeaponSwap();
       return 'ok';
     })()
   `);
@@ -197,8 +229,10 @@ async function main() {
     });
     await send('Page.navigate', { url: baseUrl + '/index.html' });
     await openGame(true);
-    assert((await seedSave()) === 'ok', 'save seeded');
-    await openGame(false);
+    // v3.2：不再「写 localStorage → 重载页面」。「离页强写」（BootScene 的
+    // pagehide → autoSaver.flush）会在重载那一刻把内存里的存档盖回去，
+    // 注入内容瞬间失效（本探针自 v2.9.4 起就是这么红的）。
+    // 现在先正常进关卡，再改内存存档并把装备重新装到手上。
 
     // ---------- 进入战斗节点 ----------
     await gotoScene('Level', { actId: 'ch00_act1', chapterId: 'ch00', startNode: 2 });
@@ -216,6 +250,8 @@ async function main() {
       25000,
       'wave spawned',
     );
+    assert((await seedRuntime()) === 'ok', 'save seeded');
+
     report.initial = await evaluate(bag());
     assert(report.initial.weaponId === 'wp_dao', 'starts with equipped dao');
     assert(report.initial.open === false, 'panel closed on entry');
@@ -320,9 +356,12 @@ async function main() {
     // 敌人可能打掉一点血，把「换装不掉血」的断言变成随机失败。
     const swap = await evaluate(`
       (function () {
+        var l = window.__dshGame.scene.getScene('Level');
+        // 模拟「刚从慢武器换下来」：火枪一发 2 秒，切走时还剩 1.8 秒
+        l.player.attackCd = 1800;
         var before = window.__dshLevel.weaponBag();
         window.__dshLevel.chooseWeapon('bag:w_bow');
-        return { before: before, after: window.__dshLevel.weaponBag() };
+        return { before: before, after: window.__dshLevel.weaponBag(), cdAfter: l.player.attackCd };
       })()
     `);
     const hpBefore = swap.before.hp;
@@ -338,6 +377,14 @@ async function main() {
     assert(st.equippedUid === 'w_bow', 'equipment slot updated');
     assert(st.bagUids.includes('w_cur') && !st.bagUids.includes('w_bow'), 'old weapon returned to bag');
     assert(st.controlsVisible === true && st.hudVisible === true, 'controls / HUD restored after swap');
+
+    // v3.2：换装不许把冷却刷没，也不许把上一把的冷却原样带走
+    report.cdAfterSwap = Math.round(swap.cdAfter);
+    assert(
+      swap.cdAfter <= Math.ceil(1000 / 1.67),
+      'leftover cooldown clamped to the new weapon interval (' + report.cdAfterSwap + 'ms)',
+    );
+    assert(swap.cdAfter >= 0, 'cooldown never negative after swap');
 
     const saved = await evaluate("JSON.parse(localStorage.getItem('dsp_save_v1'))");
     assert(saved.equipment.weapon.uid === 'w_bow', 'swap persisted to save');
@@ -363,11 +410,29 @@ async function main() {
     assert(fired.after > fired.before, 'next attack uses new ranged weapon');
     await shot('w4-after-swap.png');
 
-    // ---------- 键盘 B / ESC ----------
-    await evaluate("window.__dshGame.scene.getScene('Level').input.keyboard.emit('keydown-B'), 'ok'");
+    // ---------- 键盘 B / ESC（真按键） ----------
+    await keyTap('KeyB', 'b', 66);
+    await sleep(250);
     assert((await evaluate(bag('.open'))) === true, 'keyboard B opens panel');
-    await evaluate("window.__dshGame.scene.getScene('Level').input.keyboard.emit('keydown-ESC'), 'ok'");
-    assert((await evaluate(bag('.open'))) === false, 'keyboard ESC cancels');
+
+    // v3.2：面板里按过攻击键 / 空格，关面板后不许「补打一下」。
+    // 根因是 Phaser 的 `Key._justDown` 只有被 `JustDown()` 读过才清，
+    // 面板期间 InputSystem 不读键盘，那一帧的按下会攒到开闸后的第一帧。
+    await keyTap('KeyJ', 'j', 74);
+    await keyTap('Space', ' ', 32);
+    await sleep(120);
+    await keyTap('Escape', 'Escape', 27);
+    await sleep(350);
+    const afterEsc = await evaluate(`
+      (function () {
+        var l = window.__dshGame.scene.getScene('Level');
+        return { open: l.weaponBagOpen, cd: l.player.attackCd, held: window.__dshControls.attackHeld };
+      })()
+    `);
+    report.afterEsc = { open: afterEsc.open, cd: Math.round(afterEsc.cd), held: afterEsc.held };
+    assert(afterEsc.open === false, 'keyboard ESC cancels');
+    assert(Math.round(afterEsc.cd) === 0, 'no phantom attack after leaving the panel');
+    assert(afterEsc.held === false, 'attack not stuck held after leaving the panel');
 
     // ---------- 战斗结束：面板自动收起 ----------
     await evaluate("window.__dshLevel.openWeaponBag(), 'ok'");

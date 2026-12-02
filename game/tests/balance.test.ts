@@ -10,6 +10,7 @@ import {
   compareWithEquipped,
   cumulativeExp,
   computeDamage,
+  DEFAULT_WAVE_SCALE,
   enhancedValue,
   enhanceCost,
   enhanceGain,
@@ -21,14 +22,18 @@ import {
   levelCoeff,
   levelStats,
   makeItemInstance,
+  normalizeDamage,
   rollAffixCount,
   rollQuality,
   salvageValue,
   statDeltaParts,
+  waveScaleOf,
   weaponDps,
   weightedPick,
   type Rng,
 } from '../src/core/balance';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import config from '../public/data/config.json';
 import itemsBaseJson from '../public/data/equipment/items_base.json';
 import type { BalanceConfig, EnemyDef, ItemBase, ItemInstance, Slot } from '../src/core/types';
@@ -117,6 +122,83 @@ describe('6.4.3 关卡等级系数', () => {
   it('Boss 基准 HP = 精英 × 6.7 = 1206', () => {
     expect(bossBaseHp(180)).toBe(1206);
     expect(cfg.enemy_tiers.boss.hp).toBe(1206);
+  });
+});
+
+describe('6.4.4 波次强度递增（v3.24：玩家每波拿强化，敌人跟着变硬）', () => {
+  const mob: EnemyDef = {
+    id: 't_mob',
+    name: 't_mob',
+    tier: 'mob',
+    hp_base: 45,
+    atk_base: 6,
+    def_base: 2,
+    spd: 0.8,
+    ai_params: { detect_radius: 120, attack_range: 26, attack_windup_ms: 300, attack_cooldown_ms: 350 },
+    frames: 6,
+    atlas: 'x',
+    boss_phases: null,
+  };
+
+  it('第 1 波恒为基准值 —— 不传序号的老调用与 v3.23 逐字段相同', () => {
+    expect(waveScaleOf(cfg, 0)).toEqual({ hp: 1, atk: 1, def: 1 });
+    const base = enemyStats(mob, 2, cfg);
+    expect(enemyStats(mob, 2, cfg, 0)).toEqual(base);
+    expect(base).toEqual({ hp: Math.round(45 * 1.085), atk: Math.round(6 * 1.085), def: Math.round(2 * 1.085) });
+  });
+
+  it('每推进一波线性叠加：HP +24% / ATK +10% / DEF +5%', () => {
+    expect(waveScaleOf(cfg, 3)).toEqual({ hp: 1.72, atk: 1.3, def: 1.15 });
+    const w4 = enemyStats(mob, 2, cfg, 3);
+    expect(w4.hp).toBe(Math.round(45 * 1.085 * 1.72));
+    expect(w4.atk).toBe(Math.round(6 * 1.085 * 1.3));
+    // 第 4 波必须真的比第 1 波硬，而不是「配置写了但没人读」
+    expect(w4.hp).toBeGreaterThan(enemyStats(mob, 2, cfg).hp);
+    expect(w4.atk).toBeGreaterThan(enemyStats(mob, 2, cfg).atk);
+  });
+
+  it('序号封顶 max_waves，负数 / 小数 / NaN 都退回第 1 波，不会乘出负数', () => {
+    const capped = waveScaleOf(cfg, 99);
+    expect(capped).toEqual(waveScaleOf(cfg, cfg.wave_scale!.max_waves));
+    expect(waveScaleOf(cfg, -3)).toEqual({ hp: 1, atk: 1, def: 1 });
+    expect(waveScaleOf(cfg, Number.NaN)).toEqual({ hp: 1, atk: 1, def: 1 });
+    // 2.7 波这种脏数据按第 2 波算（floor），不会出现 1.486 这种没法解释的倍率
+    expect(waveScaleOf(cfg, 2.7)).toEqual(waveScaleOf(cfg, 2));
+  });
+
+  it('config.json 与纯逻辑默认值逐字段一致（只改一边立刻红）', () => {
+    expect(cfg.wave_scale).toEqual(DEFAULT_WAVE_SCALE);
+  });
+
+  it('四波关卡的收尾压力落在「更硬」而不是「磨血」区间（1.4—1.8）', () => {
+    const last = waveScaleOf(cfg, 3).hp;
+    expect(last).toBeGreaterThanOrEqual(1.4);
+    expect(last).toBeLessThanOrEqual(1.8);
+    // 攻击涨幅必须明显小于血量涨幅：玩家一关里只回 18 点血，没有变硬的手段
+    expect(waveScaleOf(cfg, 3).atk).toBeLessThan(last);
+  });
+});
+
+describe('波次强度接线（源码锁：公式对了但没传序号 = 游戏里四波兵一样硬）', () => {
+  const scene = readFileSync(join(process.cwd(), 'src', 'scenes', 'LevelScene.ts'), 'utf8');
+
+  it('spawnEnemy 把波次档位传进 enemyStats，而不是继续用两参数老写法', () => {
+    expect(scene, 'spawnEnemy 没有把波次传给 enemyStats').toContain(
+      'enemyStats(def, this.enemyLevel, this.cfg, this.waveStrengthStep(waveIdx))',
+    );
+    // spawnWave 必须显式传本波序号：延迟回调里读 this.waveIndex 会被中途换节点带歪
+    expect(scene).toContain('this.spawnEnemy(def, group.spawn, index)');
+  });
+
+  it('只有「清一波就强化一次」的战役战斗才涨强度（副本/护送不单方面加难度）', () => {
+    expect(scene).toContain("return this.mode === 'combat' && !this.dungeon ? Math.max(0, waveIdx) : 0;");
+  });
+
+  it('波次提示写在 spawnWave 里（写在清波那一刻会被强化卡 hideToast 掉）', () => {
+    const spawnWave = scene.slice(scene.indexOf('private spawnWave(index: number)'));
+    const body = spawnWave.slice(0, spawnWave.indexOf('private spawnPoints'));
+    expect(body, '波次提示没在 spawnWave 里发').toContain('波敌军来袭');
+    expect(body).toContain('强度 +${stepPct}%');
   });
 });
 
@@ -447,5 +529,42 @@ describe('makeItemInstance：weapon_ref 透传且不影响老模板', () => {
     expect(cfg.weapons.wp_crowbar.range).toBeLessThan(60); // 撬棍是近战钝器，不是火枪
     expect(cfg.weapons.wp_crowbar.attacks_per_sec).toBeLessThan(cfg.weapons.wp_dao.attacks_per_sec);
     expect(cfg.weapons.wp_crowbar.mult).toBeGreaterThan(cfg.weapons.wp_dao.mult);
+  });
+
+  /* ==================== v3.2：伤害必须落在整数上 ==================== */
+
+  it('normalizeDamage：浮点伤害四舍五入，非法值兜底成 1', () => {
+    // 剑气那条路给的是 `atk × 倍率 × 各种加成` 的浮点乘积，曾经一路流进怪物血量，
+    // 头顶飘字显示 `21.849999999999998`。
+    expect(normalizeDamage(21.849999999999998)).toBe(22);
+    expect(normalizeDamage(21.4)).toBe(21);
+    expect(normalizeDamage(3.5)).toBe(4);
+    // 至少 1 点：0 / 负数 / NaN / Infinity 都按 1 处理（NaN 进血量会让血条彻底失效）
+    expect(normalizeDamage(0)).toBe(1);
+    expect(normalizeDamage(-8)).toBe(1);
+    expect(normalizeDamage(Number.NaN)).toBe(1);
+    expect(normalizeDamage(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(Number.isInteger(normalizeDamage(12.0000001))).toBe(true);
+  });
+
+  it('computeDamage 的出伤永远是整数（含暴击与随机浮动）', () => {
+    for (let i = 0; i < 200; i++) {
+      const r = computeDamage(
+        {
+          atk: 19,
+          weaponMult: 1.7,
+          skillMult: 1.9,
+          targetDef: 7,
+          attackerLevel: 5,
+          targetLevel: 4,
+          critRate: 0.35,
+          critDmg: 1.6,
+          weakpoint: true,
+        },
+        cfg,
+      );
+      expect(Number.isInteger(r.damage)).toBe(true);
+      expect(r.damage).toBeGreaterThanOrEqual(1);
+    }
   });
 });

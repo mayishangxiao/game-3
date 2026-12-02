@@ -16,6 +16,7 @@
 
 import Phaser from 'phaser';
 import {
+  COLLISION_BORDER_ONLY,
   DEPTH,
   LQ_SHEET_COLS,
   LQ_SHEET_TEX,
@@ -32,6 +33,9 @@ import {
   darkerOf,
   lighterOf,
 } from '../core/constants';
+import { buildBlocking, type BlockReason } from '../core/collisionMode';
+import { borderEdgeHints } from '../core/mapEdge';
+import { styleOfCell, tileStyleOfHex, type TileStyle } from '../core/tileStyle';
 import type { MapDef, MapLayer, MapTrigger } from '../core/types';
 import { markPixel } from './PixelArt';
 
@@ -40,8 +44,6 @@ export interface SolidGrid {
   rows: number;
   solid: boolean[][];
 }
-
-type TileStyle = 'sea' | 'sand' | 'stone' | 'wood' | 'plain';
 
 /** 一套图集：拼版纹理 key + 列数（取帧规则 `col = id % cols`） */
 interface SheetInfo {
@@ -63,11 +65,10 @@ const SHEETS: Record<string, SheetInfo> = {
 };
 
 /**
- * 有图集但**不需要**补边界提示的 tileset。
+ * 有图集但**不需要**补外轮廓线的 tileset。
  *
- * `tp_act2` 的实心格和地面装饰太接近，必须描一圈灰亮沿（见 `paintSolidEdges`）；
  * 海战图的舷墙瓦片自带 4px 墨边、海面本身就是「不可走的蓝」，再描一圈反而像
- * 给整条船包了层胶带，远看是一张网格。所以这类型直接跳过。
+ * 给整条船包了层胶带，远看是一张网格。所以这类型直接跳过（见 `paintBorder`）。
  */
 const NO_SOLID_HINT: ReadonlySet<string> = new Set<string>([SEA_TILESET_ID]);
 
@@ -77,21 +78,12 @@ const NO_SOLID_HINT: ReadonlySet<string> = new Set<string>([SEA_TILESET_ID]);
  * 阈值取的是「偏蓝多少」而不是「蓝分量大」：第一版写成 `b > r + 20`，
  * 结果 `#6B6489`（紫灰的炮台地面）也被判成海，整片场地被画上浪花，
  * 截图里看着像站在水上。改成必须蓝得明显（b-r ≥ 60 且 b ≥ g+20）才认海。
- * 需要精细控制时：地图里加 `tile_styles: {"9": "sea"}` 覆盖推断。
+ *
+ * v3.22 起真正的入口是 `styleOfCell()`（先查地图的 `tile_styles` 覆盖）：
+ * 这里保留成 `core/tileStyle.ts → tileStyleOfHex` 的薄封装，给只拿到色号的调用方用。
  */
 export function tileStyleOf(hex: string): TileStyle {
-  const c = Phaser.Display.Color.HexStringToColor(hex);
-  const r = c.red;
-  const g = c.green;
-  const b = c.blue;
-  const mx = Math.max(r, g, b);
-  const mn = Math.min(r, g, b);
-  if (b - r >= 60 && b - g >= 20) return 'sea';
-  // 灰紫色（低饱和、偏冷）是炮台地面与石墙的色板，按「石」处理画砖缝
-  if (mx - mn <= 46 && mx >= 60 && b >= g) return 'stone';
-  if (r > 130 && g > 100 && b < g + 10) return 'sand';
-  if (r > 90 && r > b + 30) return 'wood';
-  return 'plain';
+  return tileStyleOfHex(hex);
 }
 
 /** 稳定的伪随机（同一格永远同一组点，避免滚动时砂点「跳」） */
@@ -115,6 +107,24 @@ export class MapRenderer {
   private groundData: number[][] | null = null;
   /** 碰撞层数据（销烟池池沿的 6/7 实心格要跳过墙皮，见 paintWalls） */
   private collisionData: number[][] | null = null;
+  /**
+   * 运行时**有效阻挡**（`COLLISION_BORDER_ONLY` 时只剩最外圈边框）。
+   *
+   * 和 `grid.solid` 分开是 v3.19 的关键：`paintWalls()` / `paintBorder()` 必须继续
+   * 读**数据**网格（老地图的墙皮就是碰撞层画的），而玩家 / 敌人只该问这张表。
+   * 混成一张表的后果是「清掉空气墙，墙也从画面上消失」，村子直接变成一块空地。
+   */
+  private blockSolid: boolean[][] = [];
+  /**
+   * 「为什么挡人」的逐格原因（`sky` / `border` / `water` / `data`），F2 叠层上色与
+   * 排查共用。由 `core/collisionMode.ts → reasonGrid()` 生成，和 `blockSolid` 同源，
+   * 绝不允许在别处另判一遍。
+   */
+  private reasons: (BlockReason | null)[][] = [];
+  /** 封口封掉的孤格数（海面里那种「数据实心、四周全是水」的单格），排查时看一眼就够 */
+  private sealedPockets = 0;
+  /** F2 调试叠层（懒创建，关掉就销毁） */
+  private blockDebug: Phaser.GameObjects.Graphics | null = null;
   /** 每个实例一张纹理：见 drawGround 的注释（共用 key 会在场景切换那一帧炸渲染） */
   private static seq = 0;
 
@@ -152,13 +162,33 @@ export class MapRenderer {
         this.markCollision(layer);
       }
     }
-    // tp_act2 的每个实心格本身就是一张画好的建筑/山林/掩体瓦片 PNG，
-    // 再刷一层紫灰石墙会把美术整个盖掉；旧图仍需要 paintWalls 补「撞得住但看不见」的空气墙。
-    // 但 tp 图不能干脆不画：那些实心瓦片和地面装饰颜色太接近，玩家会一头撞上去
-    // 以为卡住了。改用 paintSolidEdges() 只描边界、不盖图块（见方法注释）。
-    // 海战图（tp_sea）两者都不画：舷墙瓦片自带墨边，海面本来就是「蓝=不能走」。
+    // 有效阻挡：v3.19 起「边框内随便走」（甲方「把这些墙全去掉，所有地图的」）。
+    // v3.20 补一条：**水面照旧不可走**——水是画得明明白白的「不能走」，放开之后
+    // 玩家能踩着浪走出海战图的船、走到天京护城河里去。判定直接复用 `isSeaPixel`
+    // （24 色盘里的海蓝档 b−r≥60 且 b−g≥20），不用另立一张瓦片表。
+    // 这一步必须夹在「登记碰撞」之后、「刷墙皮」之前：两张画布（paintWalls /
+    // paintBorder）继续读数据网格，只有走位判定改读 blockSolid。
+    const isWater = (x: number, y: number): boolean => this.isWaterAt(x, y);
+    // 唯一装配点：原因 → 封孤格 → 布尔网格。三者的口径永远一致
+    // （`blockSolid` 就是 `reasons` 的非空投影，F2 叠层上看到什么就是撞到什么）。
+    const block = buildBlocking(
+      this.grid.solid,
+      COLLISION_BORDER_ONLY,
+      this.def.sky_rows ?? 0,
+      isWater,
+      this.def.spawn,
+    );
+    this.blockSolid = block.block;
+    this.reasons = block.reasons;
+    this.sealedPockets = block.sealed;
+    // 两道工序分开，别合并：
+    // 1. `paintWalls()` 只给 `placeholder` 老地图用——把「撞得住但看不见」的实心格
+    //    刷成紫灰石墙。图集地图不能刷，会把已经画好的建筑 / 山林 / 掩体整块盖掉。
+    // 2. `paintBorder()` 给所有地图画一圈**可通行区域的外轮廓**（v3.6）。只留边框、
+    //    不勾每一栋房子（见方法注释里 v3.4 → v3.6 的口径变化）。
+    // 海战图（tp_sea）两步都跳过：舷墙瓦片自带墨边，再描一圈像给整条船裹了层胶带。
     if (!this.sheetFor(this.def.tileset)) this.paintWalls();
-    else if (!NO_SOLID_HINT.has(this.def.tileset)) this.paintSolidEdges();
+    if (!NO_SOLID_HINT.has(this.def.tileset)) this.paintBorder();
   }
 
   /**
@@ -223,6 +253,9 @@ export class MapRenderer {
     for (let y = Math.max(1, skyRows); y < rows - 1; y++) {
       for (let x = 1; x < cols - 1; x++) {
         if (!this.grid.solid[y][x]) continue;
+        // 海面（v3.6 起进碰撞层）：水本身就是「不能走」的视觉语言，
+        // 再刷一层紫灰墙皮会变成一块突兀的方砖，把海岸线整个糊掉。
+        if (this.isSeaPixel(x * TILE + TILE / 2, y * TILE + TILE / 2)) continue;
         // 销烟池池沿是碰撞层里 6(木框)/7(石灰) 标出的实心格，不能刷紫灰墙皮。
         // v1.8.8 起地面层那块「装饰池」已删除，只剩 obj_pool 画的唯一大长方体，
         // 所以判定必须同时看碰撞层：只看 groundData 会让这 28 格被刷成石墙、
@@ -253,70 +286,74 @@ export class MapRenderer {
   }
 
   /**
-   * tp_act2 图集专用：给「撞得住但看不清」的实心格补边界，**不盖住原图块**。
+   * 在烘好的地面纹理上画**可通行区域的外轮廓**，一格美术都不盖。
    *
    * 2026-11-14「空气墙视觉辨识度不足」：`paintWalls()` 会把整格刷成紫灰石墙，
-   * 对 tp 图会毁掉已经画好的建筑 / 山林 / 掩体瓦片，所以构造函数里一直跳过它；
-   * 结果这些实心格只剩和地面装饰同色系的瓦片，边界完全看不出来，玩家反复误判
-   * 能不能走过去（实拍里中间那几组散落的紫灰石块尤其容易误认成地面花纹）。
+   * 对图集地图（`tp_act2` / `tp_late_qing`）会毁掉已经画好的建筑 / 山林 / 掩体瓦片，
+   * 所以地图那侧一直跳过它；结果这些实心格只剩和地面装饰同色系的瓦片，边界完全
+   * 看不出来，玩家反复误判能不能走过去。
    *
-   * 这里只沿「实心 → 可走」的交界画一组硬边，全部取现有 24 色调色板、不用半透明
-   * （设计书 8.1.2）：实心格内侧 2px 浅紫灰亮沿 + 可走格贴边 1px 墨线。
-   * 亮沿勾出不可通行范围，墨线让障碍像凸起的石台而不是贴花；瓦片中间一个像素都不动。
-   * 外圈边界不画（那是屏幕边，不是墙）；旧地图继续走 `paintWalls()`，观感保持原样。
+   * 画法：可走格贴着轮廓的那一侧，内侧 2px 浅紫灰亮沿 + 外侧 1px 墨线，全部取现有
+   * 24 色调色板、不用半透明（设计书 8.1.2）。瓦片中间一个像素都不动。
+   *
+   * **v3.4 → v3.6 的口径变化（容易改回去，写清楚）：**
+   * - v3.4 是「凡是邻居是实心就画一条」，好处是外圈 / 远景带交界 / 城墙缺口全都自动
+   *   出现；坏处是**每栋房子、每段围墙、每块石头都被勾了一圈**，整张图像被荧光笔描过，
+   *   甲方反馈「移除多余内容，只保留边框」。
+   * - v3.6 收敛成**外轮廓**（`core/mapEdge.ts → borderEdgeHints` 的极值法）：
+   *   每列取最上/最下一格可走、每行取最左/最右一格可走。地图四边、海岸线、
+   *   城墙缺口仍然有线，内部障碍一块都不勾。
+   * - 别把基准改回「沿实心格」或「邻居是实心就画」——前者外圈整圈漏画（v3.4 修的
+   *   就是这个 bug），后者会把美术盖成一张网格。
+   *
+   * 两张图集都在这里画；`placeholder` 老地图先 `paintWalls()` 再叠这层轮廓。
+   * 海战图（`tp_sea`）两者都不画：舷墙瓦片自带墨边，整条船再描一圈像裹了层胶带。
    */
-  private paintSolidEdges(): void {
+  private paintBorder(): void {
     if (!this.groundKey) return;
     const tex = this.scene.textures.get(this.groundKey) as Phaser.Textures.CanvasTexture;
     if (!tex || typeof tex.getContext !== 'function') return;
     const ctx = tex.getContext();
-    const { cols, rows } = this.grid;
-    const skyRows = this.def.sky_rows ?? 0;
     const edge = cssOf(PALETTE.greyLight);
     const shade = cssOf(PALETTE.ink);
     const maxX = ctx.canvas.width;
     const maxY = ctx.canvas.height;
-    let marked = 0;
+    const hints = borderEdgeHints(this.grid.solid, this.def.sky_rows ?? 0);
 
-    for (let y = Math.max(1, skyRows); y < rows - 1; y++) {
-      for (let x = 1; x < cols - 1; x++) {
-        if (!this.grid.solid[y][x]) continue;
-        const px = x * TILE;
-        const py = y * TILE;
-        const openLeft = !this.grid.solid[y][x - 1];
-        const openRight = !this.grid.solid[y][x + 1];
-        const openUp = !(this.grid.solid[y - 1]?.[x] ?? true);
-        const openDown = !(this.grid.solid[y + 1]?.[x] ?? true);
-        if (!openLeft && !openRight && !openUp && !openDown) continue;
-
-        if (openLeft && px - 1 >= 0) {
-          ctx.fillStyle = shade;
-          ctx.fillRect(px - 1, py, 1, TILE);
-          ctx.fillStyle = edge;
-          ctx.fillRect(px, py, 2, TILE);
-        }
-        if (openRight && px + TILE < maxX) {
-          ctx.fillStyle = shade;
-          ctx.fillRect(px + TILE, py, 1, TILE);
-          ctx.fillStyle = edge;
-          ctx.fillRect(px + TILE - 2, py, 2, TILE);
-        }
-        if (openUp && py - 1 >= 0) {
+    for (const hint of hints) {
+      const px = hint.x * TILE;
+      const py = hint.y * TILE;
+      if (hint.side === 'up') {
+        if (py - 1 >= 0) {
           ctx.fillStyle = shade;
           ctx.fillRect(px, py - 1, TILE, 1);
-          ctx.fillStyle = edge;
-          ctx.fillRect(px, py, TILE, 2);
         }
-        if (openDown && py + TILE < maxY) {
+        ctx.fillStyle = edge;
+        ctx.fillRect(px, py, TILE, 2);
+      } else if (hint.side === 'down') {
+        if (py + TILE < maxY) {
           ctx.fillStyle = shade;
           ctx.fillRect(px, py + TILE, TILE, 1);
-          ctx.fillStyle = edge;
-          ctx.fillRect(px, py + TILE - 2, TILE, 2);
         }
-        marked += 1;
+        ctx.fillStyle = edge;
+        ctx.fillRect(px, py + TILE - 2, TILE, 2);
+      } else if (hint.side === 'left') {
+        if (px - 1 >= 0) {
+          ctx.fillStyle = shade;
+          ctx.fillRect(px - 1, py, 1, TILE);
+        }
+        ctx.fillStyle = edge;
+        ctx.fillRect(px, py, 2, TILE);
+      } else {
+        if (px + TILE < maxX) {
+          ctx.fillStyle = shade;
+          ctx.fillRect(px + TILE, py, 1, TILE);
+        }
+        ctx.fillStyle = edge;
+        ctx.fillRect(px + TILE - 2, py, 2, TILE);
       }
     }
-    if (marked > 0) tex.refresh();
+    if (hints.length > 0) tex.refresh();
   }
 
   /**
@@ -359,7 +396,10 @@ export class MapRenderer {
         if (sheet && info && this.blitSheetTile(ctx, sheet, Number(tile), x, y, info.cols)) continue;
         const hex = this.def.tile_colors[String(tile)];
         if (!hex) continue;
-        this.paintTile(ctx, x * TILE, y * TILE, hex);
+        // 材质同样先查 `tile_styles` 再回落色阶（v3.22）：数据说它是水就是水，
+        // 不必为了「这块蓝是浅滩」去调全局阈值（调了会牵动其它 8 张图）。
+        const style = styleOfCell(this.def, layer.data, x, y) ?? tileStyleOfHex(hex);
+        this.paintTile(ctx, x * TILE, y * TILE, hex, style);
       }
     }
     // 残破化痕迹画在地砖之上、远景之下（远景条所在的那几行不沾血，免得船身上糊一片）
@@ -561,16 +601,20 @@ export class MapRenderer {
     return true;
   }
 
+  /**
+   * 这一格（格坐标）是不是水 —— 水面的唯一判定。
+   *
+   * 走 `core/tileStyle.ts → styleOfCell()`：先认地图的 `tile_styles` 覆盖，再回落到
+   * 色阶。以前这里直接读 `tile_colors` 比色阶，于是「这块蓝其实是浅滩」在数据上
+   * 说不出口（`tile_styles` 写了也没人读）。
+   */
+  isWaterAt(gx: number, gy: number): boolean {
+    return styleOfCell(this.def, this.groundData, gx, gy) === 'sea';
+  }
+
   /** 这个像素点在地砖数据里是不是海（残破化痕迹只在陆地上画） */
   private isSeaPixel(x: number, y: number): boolean {
-    const data = this.groundData;
-    if (!data) return false;
-    const gx = Math.floor(x / TILE);
-    const gy = Math.floor(y / TILE);
-    const row = data[gy];
-    if (!row) return false;
-    const hex = this.def.tile_colors[String(row[gx])];
-    return !!hex && tileStyleOf(hex) === 'sea';
+    return this.isWaterAt(Math.floor(x / TILE), Math.floor(y / TILE));
   }
 
   /**
@@ -669,9 +713,14 @@ export class MapRenderer {
   }
 
   /** 一格的材质绘制（16×16，全部 1~2px 硬边细节，不用渐变） */
-  private paintTile(ctx: CanvasRenderingContext2D, px: number, py: number, hex: string): void {
+  private paintTile(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    hex: string,
+    style: TileStyle,
+  ): void {
     const color = Phaser.Display.Color.HexStringToColor(hex).color;
-    const style = tileStyleOf(hex);
     const base = cssOf(color);
     const dark = cssOf(darkerOf(color));
     const light = cssOf(lighterOf(color));
@@ -801,7 +850,63 @@ export class MapRenderer {
 
   isSolidAtTile(gx: number, gy: number): boolean {
     if (gx < 0 || gy < 0 || gx >= this.grid.cols || gy >= this.grid.rows) return true;
-    return this.grid.solid[gy][gx];
+    // 读**有效阻挡**而不是数据：见 `blockSolid` 的注释（v3.19 边框内随便走）。
+    return this.blockSolid[gy][gx];
+  }
+
+  /** 这一格为什么挡人（`null` = 能走）。排查「看不见的墙」先问这个。 */
+  blockReasonAtTile(gx: number, gy: number): BlockReason | null {
+    if (gx < 0 || gy < 0 || gx >= this.grid.cols || gy >= this.grid.rows) return 'border';
+    return this.reasons[gy]?.[gx] ?? null;
+  }
+
+  /**
+   * F2 调试叠层：按**挡人原因**给格子上色，压在地面之上、角色之下。
+   *
+   * 为什么要有：甲方连着两轮报「看得见的路走不过去」，而判定分叉在
+   * 「远景带 / 边框 / 水面 / 数据实心」四条规则里，光看画面分不出是哪条在生效。
+   * 开一层色块：紫=边框、灰=远景带、蓝=水面、红=数据实心（开关关掉时）、
+   * 棕=封口的孤格（内部本来实心但四周被水围死）。
+   * 只在排查时开，别常显——它是纯覆盖层，会把美术全盖掉。
+   */
+  toggleBlockDebug(): boolean {
+    if (this.blockDebug) {
+      this.blockDebug.destroy();
+      this.blockDebug = null;
+      return false;
+    }
+    const g = this.scene.add.graphics().setDepth(DEPTH.ground + 1);
+    const colorOf: Record<BlockReason, number> = {
+      border: PALETTE.plumMid,
+      sky: PALETTE.greyLight,
+      water: PALETTE.indigo,
+      data: PALETTE.redDark,
+      pocket: PALETTE.brownDeep,
+    };
+    for (let y = 0; y < this.grid.rows; y++) {
+      for (let x = 0; x < this.grid.cols; x++) {
+        const reason = this.blockReasonAtTile(x, y);
+        if (!reason) continue;
+        g.fillStyle(colorOf[reason], 0.5);
+        g.fillRect(x * TILE, y * TILE, TILE, TILE);
+        // v3.22 补 1px 亮沿：靛蓝压深蓝海面（0.5 的 `indigo` 在 `act3_sea` 上几乎看不出
+        // 色差），实拍图上「哪几格挡人」要靠轮廓才读得出来。只描边不改填充色相。
+        g.lineStyle(1, PALETTE.paper, 0.5);
+        g.strokeRect(x * TILE + 0.5, y * TILE + 0.5, TILE - 1, TILE - 1);
+      }
+    }
+    this.blockDebug = g;
+    return true;
+  }
+
+  /** F2 叠层是否开着（探针据此断言开关真的生效） */
+  get blockDebugOn(): boolean {
+    return !!this.blockDebug;
+  }
+
+  /** 这张图封掉了几个「走不到的孤格」（探针/日志用） */
+  get pocketsSealed(): number {
+    return this.sealedPockets;
   }
 
   get pixelWidth(): number {
@@ -827,5 +932,8 @@ export class MapRenderer {
       this.groundKey = null;
     }
     this.decoGfx.destroy();
+    // F2 叠层是 Graphics（不是纹理），场景切换时必须自己销毁，否则会留在新地图上
+    this.blockDebug?.destroy();
+    this.blockDebug = null;
   }
 }

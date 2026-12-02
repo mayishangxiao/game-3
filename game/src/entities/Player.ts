@@ -8,16 +8,30 @@ import { CharacterRig } from '../gfx/CharacterRig';
 import type { MapRenderer } from '../gfx/MapRenderer';
 import { PALETTE, TILE } from '../core/constants';
 import { weaponIntervalMs } from '../core/balance';
+import { fitNarrowPass } from '../core/narrowPass';
+import { cooldownAfterSwap } from '../core/weaponSwap';
 import type { WeaponDef } from '../core/types';
 
 export interface PlayerConfig {
   bodyColor: number;
   weaponColor: number | null;
   scale?: number;
+  /**
+   * 兵种贴图（`UNIT_ART` 的键）。缺省 `qing_officer`。
+   * 太平天国三幕传 `taiping_soldier`，玩家才是一身红巾号衣的太平军。
+   */
+  unit?: string;
 }
 
-/** 碰撞盒：脚下的 14×10 区域（设计书上以"脚"判定，头顶可穿过门框） */
-const FOOT_W = 14;
+/**
+ * 碰撞盒：脚下的 12×10 区域（设计书上以"脚"判定，头顶可穿过门框）。
+ *
+ * v3.5 由 14 收窄到 12：图集里没有"宽门"瓦片（`id 15 = 村舍门洞` 每格只画一扇独立小门），
+ * 1 格门洞加宽成 2 格会变成"两个 13px 窄门夹一根门柱"，视觉上更像走不通。所以门洞保持 1 格，
+ * 把脚盒收到 12px（格宽 16）——容差从 2px 变成 4px，玩家"对着门推"就能进。
+ * 再配合 `fitNarrowPass()` 的 2.4px 吸附，实际可覆盖 ±4.4px 的偏差。
+ */
+const FOOT_W = 12;
 const FOOT_H = 10;
 const FOOT_Y = 11;
 
@@ -44,6 +58,13 @@ export class Player {
   private invincibleMs = 0;
   private attackAnimMs = 0;
   moving = false;
+  /**
+   * 这一帧是不是「正顶着水推」（v3.22）。
+   *
+   * 由 `moveWithCollision()` 每帧写，只有关卡的水边提示读它——用来把
+   * 「一头撞进护城河」和「沿着岸边走」区分开，后者不该弹提示。
+   */
+  waterBump = false;
   alive = true;
   /** 由关卡注入的额外阻挡判定（海面等），返回 true 表示该点不可站立 */
   private blocker: ((x: number, y: number) => boolean) | null = null;
@@ -79,8 +100,9 @@ export class Player {
       legColor: PALETTE.plumDark,
       weaponColor: cfg.weaponColor,
       scale: cfg.scale ?? 1,
-      // 主角是清军绿营兵（贴图 24×32 四朝向）；贴图缺失时自动退回矩形小人
-      unit: 'qing_officer',
+      // 主角的兵种贴图由幕数据指定（缺省清军绿营兵，贴图 24×32 四朝向）；
+      // 贴图缺失时自动退回矩形小人
+      unit: cfg.unit ?? 'qing_officer',
     });
     this.maxHp = 100;
     this.hp = 100;
@@ -116,6 +138,10 @@ export class Player {
    */
   swapWeapon(w: WeaponDef, weaponColor: number | null): void {
     this.weapon = w;
+    // 冷却不清零（否则来回切两件就能连砍），但要夹到**新武器自己的间隔**：
+    // 从 2 秒一发的火枪切成 0.45 秒一发的腰刀，原来会把剩下的 1.7 秒原样带过去，
+    // 玩家连按攻击毫无反应，读起来就是「换武器把按键弄坏了」（见 `cooldownAfterSwap`）。
+    this.attackCd = cooldownAfterSwap(this.attackCd, this.attackIntervalMs());
     // 占位美术阶段：换武器只改变手中条状物的颜色
     const rig = this.rig as unknown as { weapon?: Phaser.GameObjects.Rectangle };
     if (rig.weapon && weaponColor !== null) rig.weapon.setFillStyle(weaponColor);
@@ -336,6 +362,9 @@ export class Player {
       const dx = (moveX / (mag || 1)) * step;
       const dy = (moveY / (mag || 1)) * step;
       this.moveWithCollision(dx, dy, map);
+    } else {
+      // 松手就清：水边提示只该在「正顶着水推」时出现，站着不动不该反复弹
+      this.waterBump = false;
     }
 
     // 无敌闪烁
@@ -346,12 +375,29 @@ export class Player {
 
   /** 轴分离移动，撞墙时沿墙滑动 */
   private moveWithCollision(dx: number, dy: number, map: MapRenderer): void {
-    if (dx !== 0 && !this.footBlocked(this.rig.x + dx, this.rig.y, map)) {
-      this.rig.x += dx;
+    const xClear = dx !== 0 && !this.footBlocked(this.rig.x + dx, this.rig.y, map);
+    if (xClear) this.rig.x += dx;
+    const yClear = dy !== 0 && !this.footBlocked(this.rig.x, this.rig.y + dy, map);
+    if (yClear) this.rig.y += dy;
+
+    // 水边提示的信号：想走的这条轴顶住了，且顶住的原因是水（v3.22）。
+    // 判定放这里而不是 LevelScene，是因为只有这里知道「正往哪个方向推」——
+    // 场景层只知道「站着」，分不出「贴着岸走」和「一头撞进河里」。
+    let bumpWater = false;
+    if (dx !== 0 && !xClear) bumpWater = map.isSeaAtWorld(this.rig.x + dx, this.rig.y + FOOT_Y);
+    if (dy !== 0 && !yClear) bumpWater = bumpWater || map.isSeaAtWorld(this.rig.x, this.rig.y + dy + FOOT_Y);
+    this.waterBump = bumpWater;
+
+    // 窄口对位：想走的那条轴顶住了，试着把另一条轴横移几像素，看是不是刚好能过。
+    // 只处理「差一点点就对上」的情况，撞整面长墙时 fitNarrowPass 返回 0，不会把玩家拉走。
+    if (dx !== 0 && !xClear) {
+      const nudge = fitNarrowPass((px, py) => this.footBlocked(px, py, map), this.rig.x, this.rig.y, dx, 0);
+      if (nudge !== 0) this.rig.y += nudge;
+    } else if (dy !== 0 && !yClear) {
+      const nudge = fitNarrowPass((px, py) => this.footBlocked(px, py, map), this.rig.x, this.rig.y, 0, dy);
+      if (nudge !== 0) this.rig.x += nudge;
     }
-    if (dy !== 0 && !this.footBlocked(this.rig.x, this.rig.y + dy, map)) {
-      this.rig.y += dy;
-    }
+
     // 边界内收
     const halfW = TILE / 2;
     this.rig.x = Phaser.Math.Clamp(this.rig.x, halfW, map.pixelWidth - halfW);

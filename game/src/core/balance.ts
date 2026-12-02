@@ -3,7 +3,7 @@
  * 本模块不依赖 Phaser，可直接单元测试（tests/balance.test.ts）。
  */
 
-import type { BalanceConfig, EnemyDef, EnemyTier, ItemBase, ItemInstance, Quality, Slot } from './types';
+import type { BalanceConfig, EnemyDef, EnemyPressureTuning, EnemyTier, ItemBase, ItemInstance, Quality, Slot, WaveScaleTuning } from './types';
 
 /** 随机源：[0,1) 均匀分布。测试时注入可控实现 */
 export type Rng = () => number;
@@ -92,19 +92,144 @@ export function levelCoeff(level: number, cfg: BalanceConfig): number {
   return cfg.level_coeff.base + cfg.level_coeff.per_level * (l - 1);
 }
 
-/** 敌人实际属性 = 基准 × 关卡系数 */
-export function enemyStats(def: EnemyDef, recommendedLevel: number, cfg: BalanceConfig): LevelStats {
-  const k = levelCoeff(recommendedLevel, cfg);
+/* ============================ 6.4.4 波次强度递增 ============================ */
+
+/**
+ * 波次系数（`config.json → wave_scale`）。默认值只是「配置没加载时」的兜底，
+ * 真值在数据文件里，改数值不用动代码。
+ *
+ * 定这个曲线时对着玩家一侧的成长算过：一关最多 4 波，玩家一关里最多拿 3 次强化
+ * （齐射/横扫、火线、破甲/穿透各一次），单目标 DPS 大约 ×1.6—2.2。所以敌人每波
+ * HP +24% 是最贴的：第 4 波 ×1.72，把增幅连本带利吃回去（v3.24.1 从 0.18 提到 0.24，
+ * 0.18 的第 4 波只有 ×1.54，强化拿满后仍然偏软）。
+ * 攻击力只 +10%/波（第 4 波 ×1.30）——玩家一关里只回 18 点血、没有变硬的手段，
+ * 攻击涨太快会变成「被围一下就死」，那是另一种没有体验。
+ */
+export const DEFAULT_WAVE_SCALE: WaveScaleTuning = {
+  hp_per_wave: 0.24,
+  atk_per_wave: 0.1,
+  def_per_wave: 0.05,
+  max_waves: 4,
+};
+
+export interface WaveScaleFactors {
+  hp: number;
+  atk: number;
+  def: number;
+}
+
+/**
+ * 第 `waveIndex` 波（0 起）的属性倍率。线性叠加、封顶 `max_waves`。
+ *
+ * 第 1 波恒为 1.00：老配置不写 `wave_scale`、老代码不传序号时，敌人属性与 v3.23 逐字节相同。
+ * 索引是 0 起的**波次序号**，不是「第几波」——调用方别把显示用的 1 起序号传进来。
+ */
+export function waveScaleOf(cfg: BalanceConfig | undefined, waveIndex: number): WaveScaleFactors {
+  const t = { ...DEFAULT_WAVE_SCALE, ...(cfg?.wave_scale ?? {}) };
+  const raw = Number.isFinite(waveIndex) ? Math.floor(waveIndex) : 0;
+  const step = Math.min(Math.max(0, raw), Math.max(0, t.max_waves));
   return {
-    hp: Math.round(def.hp_base * k),
-    atk: Math.round(def.atk_base * k),
-    def: Math.round(def.def_base * k),
+    hp: 1 + t.hp_per_wave * step,
+    atk: 1 + t.atk_per_wave * step,
+    def: 1 + t.def_per_wave * step,
+  };
+}
+
+/**
+ * 敌人实际属性 = 基准 × 关卡系数 × 波次系数。
+ *
+ * `waveIndex` 可选且默认 0：所有老调用方（含测试）不传就是「第一波」，
+ * 结果与 v3.23 完全一致。
+ */
+export function enemyStats(
+  def: EnemyDef,
+  recommendedLevel: number,
+  cfg: BalanceConfig,
+  waveIndex = 0,
+): LevelStats {
+  const k = levelCoeff(recommendedLevel, cfg);
+  const w = waveScaleOf(cfg, waveIndex);
+  return {
+    hp: Math.round(def.hp_base * k * w.hp),
+    atk: Math.round(def.atk_base * k * w.atk),
+    def: Math.round(def.def_base * k * w.def),
   };
 }
 
 /** Boss 基准 HP = 精英基准 × 6.7（设计书 6.4.3）：180 × 6.7 = 1206 */
 export function bossBaseHp(eliteHp: number): number {
   return Math.round(eliteHp * 6.7);
+}
+
+/* ============================ 敌人整体加压（v3.25） ============================ */
+
+/**
+ * 玩家弹幕分两档之后，敌人统一抬一档：更多兵、打得更快、更疼、更硬。
+ *
+ * 数值只写在这里与 `config.json → enemy_pressure`；`applyPressure` /
+ * `pressureDef` / `pressureCount` 三个纯函数是唯一口径，调用点不许自己乘。
+ * 缺字段按 1 处理（老配置 = 一点没变），非法值（0 / 负数 / NaN）也退回 1。
+ */
+export const DEFAULT_ENEMY_PRESSURE: EnemyPressureTuning = {
+  hp_mult: 1.25,
+  atk_mult: 1.25,
+  attack_speed_mult: 1.2,
+  count_mult: 1.3,
+};
+
+/** 攻击间隔的下限：再快就变成「一贴脸就被连砍」，玩家没有反应窗口 */
+const PRESSURE_MIN_INTERVAL_MS = 60;
+
+function saneMult(v: number | undefined): number {
+  return Number.isFinite(v) && (v as number) > 0 ? (v as number) : 1;
+}
+
+/** 合并配置与默认值，并把非法倍率退回 1 */
+export function pressureOf(cfg: BalanceConfig | undefined): EnemyPressureTuning {
+  const t = { ...DEFAULT_ENEMY_PRESSURE, ...(cfg?.enemy_pressure ?? {}) };
+  return {
+    hp_mult: saneMult(t.hp_mult),
+    atk_mult: saneMult(t.atk_mult),
+    attack_speed_mult: saneMult(t.attack_speed_mult),
+    count_mult: saneMult(t.count_mult),
+  };
+}
+
+/** 生命 / 攻击 / 防御按倍率放大（防御只跟着 hp 走一半，避免「打不动」） */
+export function applyPressure(stats: LevelStats, p: EnemyPressureTuning): LevelStats {
+  // 防御单独用 (1 + (hp_mult − 1) / 2)：生命 +25% 时防御只 +12.5%，
+  // 否则低攻武器会被减伤吃掉一半输出，玩家读成「武器坏了」。
+  const defMult = 1 + (saneMult(p.hp_mult) - 1) / 2;
+  return {
+    hp: Math.max(1, Math.round(stats.hp * saneMult(p.hp_mult))),
+    atk: Math.max(1, Math.round(stats.atk * saneMult(p.atk_mult))),
+    def: Math.max(0, Math.round(stats.def * defMult)),
+  };
+}
+
+/** 每波每组的生成数量：向上取整、至少 1 个（count 0 仍是 0，别凭空造兵） */
+export function pressureCount(count: number, p: EnemyPressureTuning): number {
+  if (!Number.isFinite(count) || count <= 0) return 0;
+  return Math.max(1, Math.ceil(count * saneMult(p.count_mult)));
+}
+
+/**
+ * 攻击间隔（前摇 + 冷却）按频率倍率压缩，各有 60ms 下限。
+ * 返回新的 def（浅拷贝 + 新 `ai_params`），不改配置里的原始对象——
+ * 同一个 def 会被多只敌人共用，就地改会把倍率叠加到 N 倍。
+ */
+export function pressureDef(def: EnemyDef, p: EnemyPressureTuning): EnemyDef {
+  const speed = saneMult(p.attack_speed_mult);
+  if (speed === 1) return def;
+  const ai = def.ai_params;
+  return {
+    ...def,
+    ai_params: {
+      ...ai,
+      attack_windup_ms: Math.max(PRESSURE_MIN_INTERVAL_MS, Math.round(ai.attack_windup_ms / speed)),
+      attack_cooldown_ms: Math.max(PRESSURE_MIN_INTERVAL_MS, Math.round(ai.attack_cooldown_ms / speed)),
+    },
+  };
 }
 
 /* ============================ 6.1.3 伤害公式 ============================ */
@@ -125,6 +250,24 @@ export interface DamageInput {
 export interface DamageResult {
   damage: number;
   crit: boolean;
+}
+
+/**
+ * 伤害取整的**唯一**入口（v3.2）。
+ *
+ * 为什么要有这一层：战斗里只有一部分伤害走 `computeDamage()`（它自己会 round），
+ * 另一些是调用方算好的浮点乘积直接减血——最典型的是近战剑气
+ * （`atk × 武器倍率 × 重击 × 劈砍加成 × PLAYER_DMG × 剑气倍率`，`core/` 里没有一处取整）。
+ * 那些小数一路流进 `Enemy.hp`，血条算得出比例所以看不出来，但**挨打时头顶弹出的
+ * 伤害数字是 `String(damage)`**，于是屏幕上出现 `21.849999999999998` 这种数字；
+ * 血量也变成 43.15，之后炮击的「留 1 点血」判定会带出更多小数。
+ *
+ * 规则和 `computeDamage()` 对齐：至少 1 点、四舍五入、非有限值按 1 处理
+ * （NaN/Infinity 绝大多数来自数据配错，让这一下变成 1 点比让血量变 NaN 安全）。
+ */
+export function normalizeDamage(raw: number): number {
+  if (!Number.isFinite(raw)) return 1;
+  return Math.max(1, Math.round(raw));
 }
 
 /**
@@ -156,7 +299,7 @@ export function computeDamage(input: DamageInput, cfg: BalanceConfig, rng: Rng =
   const crit = rng() < critRate;
   const critMult = crit ? critDmg : 1;
 
-  const damage = Math.max(1, Math.round(raw * jitter * critMult));
+  const damage = normalizeDamage(raw * jitter * critMult);
   return { damage, crit };
 }
 

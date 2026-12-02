@@ -6,6 +6,22 @@
  * （`tests/hubNav.test.ts`），不用起 Phaser。
  */
 
+/** 480×270 逻辑坐标下的横向布局：场景和测试共用，别在两边各写一份魔数。 */
+export const HUB_LAYOUT = {
+  /**
+   * 最左侧留白（世界坐标 0..leftPad）。第一幕放在 leftPad 处，
+   * 相机起点 0 就等于把它摆到屏幕正中；往左滑到底也是这个位置。
+   */
+  leftPad: 240,
+  /** 相邻门的水平间距：比 108px 的门标签宽出一截，避免文字挤在一起。 */
+  doorGap: 140,
+} as const;
+
+/** 按幕数生成门的世界坐标（第 0 幕居中，其余依次向右）。 */
+export function hubDoorXs(count: number): number[] {
+  return Array.from({ length: Math.max(0, count) }, (_, i) => HUB_LAYOUT.leftPad + i * HUB_LAYOUT.doorGap);
+}
+
 /** 相机最多能往右推多远：把最后一幕推到正中间就够，再多会露出空白。 */
 export function maxCamX(doorXs: number[], viewW: number): number {
   if (doorXs.length === 0) return 0;

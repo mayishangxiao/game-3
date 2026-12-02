@@ -396,8 +396,27 @@ export class InputSystem {
   }
 
   setEnabled(v: boolean): void {
+    const was = this.enabled;
     this.enabled = v;
     if (!v) this.clearTouch();
+    // 重新开闸时把「关闸期间攒下的按下」吃掉，见 `dropPendingPresses()`
+    else if (!was) this.dropPendingPresses();
+  }
+
+  /**
+   * 丢掉禁用期间攒下来的「刚按下」标记（v3.2 修「按键错乱 / 多打一下」）。
+   *
+   * `readKeyboard()` 用的是 `JustDown(k)`，而这个标志**只有被 JustDown() 读过才清**。
+   * 换装面板 / 对白期间 `update()` 一直早退，没人读，于是：
+   *   - 玩家按空格 / J 翻对白（或按 Enter 关结算卡）→ 对白一收起、输入开闸 →
+   *     第一帧读到那个残留的 JustDown → `attackPressed = true`，凭空多砍一刀
+   *     （探针实测：换装面板关闭后 `attackCd` 直接进冷却）；
+   *   - 按 J / P 翻对白、回车确认卡片也是同一类副作用。
+   *
+   * 只清 `_justDown`、**不动 `isDown`**：一直按着方向键的玩家，松手前还得继续走。
+   */
+  private dropPendingPresses(): void {
+    for (const key of Object.values(this.keys)) Phaser.Input.Keyboard.JustDown(key);
   }
 
   /**

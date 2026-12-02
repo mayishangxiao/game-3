@@ -146,6 +146,28 @@ describe('三张新地图：时代对得上、关卡走得通', () => {
     }
   });
 
+  it('会馆图右端四个 1 格宽凹槽已封成墙（(28,1)(28,2)(28,13)(28,14)）', () => {
+    // 胡同口 col 28 只留 y=3..12 通行。这四格原先铺的是街面色、collision=0，
+    // 组成「1 格宽、两格深」的凹槽（开口朝下 / 朝上），走进去只能原路退出，
+    // 是纯无效的探路空间 —— 并进北面檐口 / 南面铺面墙。
+    const m = maps.beijing;
+    for (const [x, y] of [
+      [28, 1],
+      [28, 2],
+      [28, 13],
+      [28, 14],
+    ] as [number, number][]) {
+      expect(walkable(m, x, y), `(${x},${y}) 还是可走格`).toBe(false);
+      // 封死必须连瓦片一起换：只改碰撞会留下一块「看得见、走不进」的空气墙
+      const id = ground(m)[y][x];
+      expect(['brick_wall', 'tile_roof'], `(${x},${y}) 瓦片还是街面色`).toContain(names.get(id));
+      expect(m.tile_colors[String(id)]).toBe('#2F2B45');
+    }
+    // 封完胡同口仍要能走人，且出怪点不能跟着一起没
+    for (let y = 3; y <= 12; y++) expect(walkable(m, 28, y), `胡同口 y=${y} 被误封`).toBe(true);
+    expect(rightSpawnCount(m)).toBeGreaterThan(8);
+  });
+
   it('武昌衙门摆的是起义夜：石阶 / 石狮 / 沙袋街垒 / 新军旗 / 路灯', () => {
     const used = new Set(ground(maps.wuchang).flat());
     for (const n of ['steps', 'stone_lion', 'barricade', 'flag', 'street_lamp', 'telegraph']) {

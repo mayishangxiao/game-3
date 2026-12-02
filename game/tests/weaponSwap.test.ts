@@ -14,6 +14,7 @@ import {
   SWAP_REJECT_TEXT,
   canOpenWeaponBag,
   commitWeaponSwap,
+  cooldownAfterSwap,
   isCombatPlayable,
   listWeaponOptions,
   planWeaponSwap,
@@ -261,5 +262,31 @@ describe('原子提交与回滚', () => {
     const before = JSON.stringify(s);
     expect(commitWeaponSwap(s, r.plan)).toMatchObject({ ok: false, reason: 'stale_option' });
     expect(JSON.stringify(s)).toBe(before);
+  });
+
+  /* ==================== v3.2：换装后的冷却残留 ==================== */
+
+  describe('cooldownAfterSwap（换武器不许白等，也不许刷冷却）', () => {
+    const gun = 2000; // 火枪 0.5 发/秒
+    const dao = 450; // 腰刀 2.22 发/秒
+
+    it('慢枪切快刀：残留冷却被夹到新武器的一击间隔', () => {
+      // 实测：火枪打完一发剩 1827ms，切成腰刀后原样带走 1694ms，
+      // 这 1.7 秒里连按攻击毫无反应（敌人血量一动不动）。
+      expect(cooldownAfterSwap(1694, dao)).toBe(dao);
+      expect(cooldownAfterSwap(1827, dao)).toBe(dao);
+    });
+
+    it('快刀切慢枪：还是要等原来那点冷却，不许把攻击间隔刷没', () => {
+      expect(cooldownAfterSwap(300, gun)).toBe(300);
+      expect(cooldownAfterSwap(0, gun)).toBe(0);
+    });
+
+    it('负冷却 / 脏数据一律归 0，不会算出负数或 NaN 卡住攻击', () => {
+      expect(cooldownAfterSwap(-120, dao)).toBe(0);
+      expect(cooldownAfterSwap(Number.NaN, dao)).toBe(0);
+      expect(cooldownAfterSwap(500, 0)).toBe(0);
+      expect(cooldownAfterSwap(500, Number.NaN)).toBe(0);
+    });
   });
 });

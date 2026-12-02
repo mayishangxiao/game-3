@@ -414,6 +414,22 @@ export const ART = {
   /** 同一张全景的天空段（480×128），给开场情境卡当底图 */
   bgSkyDusk: `${ART_ROOT}/bg/bg_sky_dusk.png`,
   /**
+   * 开场卡的**几何风格**底图（480×270，v3.11）：五种地方各一张，全部由
+   * `tools/gen_intro_geo.py` 用项目 24 色盘纯几何生成（锁色盘、无抗锯齿、无渐变、无纹理）。
+   *
+   * 语言统一：圆 = 月 / 灯笼 / 人头 / 树冠；方 = 门窗 / 台阶 / 沙袋；
+   * 三角 / 梯形 = 屋顶 / 山峰 / 草垛 / 火焰；线 = 旗杆 / 栅栏 / 田埂 / 石板缝。
+   * 分层靠「色阶 + 遮挡」：远景 plumDark → 中景 night → 近景 ink。
+   * 下半屏（文字块 110..246）只放低对比的路面 / 铺装 / 田埂 —— 高光一律不进这条带。
+   *
+   * 缺其中任何一张都会自动回落到 `IntroBackdrop` 里对应的程序剪影，不会白屏。
+   */
+  bgIntroVillage: `${ART_ROOT}/bg/intro_jintian_geo.png`,
+  bgIntroCity: `${ART_ROOT}/bg/intro_tianjing_geo.png`,
+  bgIntroFall: `${ART_ROOT}/bg/intro_battlefield_geo.png`,
+  bgIntroAlley: `${ART_ROOT}/bg/intro_hutong_geo.png`,
+  bgIntroYamen: `${ART_ROOT}/bg/intro_yamen_geo.png`,
+  /**
    * 1864 天京陷落（城破之战）专用远景条：480×64，火光四起 / 战火映照 / 浓烟弥漫。
    * 只在 `tileset === TP_TILESET_ID` 且 `sky_rows > 0` 的关卡启用（当前仅城破之战），
    * 其余关卡仍走 `bgStripDusk` 默认分支。由 `tools/gen_tianjing_fall_bg.py` 从
@@ -583,6 +599,16 @@ export const BG_TEX = {
   /** 第三幕洋务 / 甲午战时阴云远景条；缺图回退 horizonDusk */
   horizonJiawu: 'art_bg_strip_jiawu',
   skyDusk: 'art_bg_sky_dusk',
+  /** 金田起义（`village`）的几何底图；缺图回落 `drawVillage()` */
+  introVillage: 'art_bg_intro_village',
+  /** 天王府 / 东王府（`city`）的几何底图；缺图回落 `drawCity()` */
+  introCity: 'art_bg_intro_city',
+  /** 天京城墙缺口（`fall`）的几何底图；缺图回落 `drawFall()` */
+  introFall: 'art_bg_intro_fall',
+  /** 南海会馆外（`alley`）的几何底图；缺图回落 `drawAlley()` */
+  introAlley: 'art_bg_intro_alley',
+  /** 总督衙门（`yamen`）的几何底图；缺图回落 `drawYamen()` */
+  introYamen: 'art_bg_intro_yamen',
 } as const;
 
 /**
@@ -638,6 +664,9 @@ export const SCAR_TEX = [
  */
 export const UNIT_ART: Record<string, string> = {
   qing_officer: `${ART_ROOT}/units/qing_officer`,
+  // v3.1：第一幕玩家（广东水师水勇）。`qing_officer` 那张是甲方出图的白胡子官人，
+  // 和 v3.0 太平军那套 2 头身小人不是一路，所以另出一套同骨架的清军水勇。
+  qing_shuiyong: `${ART_ROOT}/units/qing_shuiyong`,
   qing_green: `${ART_ROOT}/units/qing_green`,
   qing_batou: `${ART_ROOT}/units/qing_batou`,
   uk_infantry: `${ART_ROOT}/units/uk_infantry`,
@@ -663,6 +692,11 @@ export const UNIT_ART: Record<string, string> = {
   // v2.0（洋务/戊戌/辛亥三幕）：日军步兵与大尉
   jp_infantry: `${ART_ROOT}/units/jp_infantry`,
   jp_officer: `${ART_ROOT}/units/jp_officer`,
+  // v3.0（太平天国三幕）：太平军战士与东王 / 北王。红巾是唯一认得出的标志，
+  // 号衣分蓝（战士）/ 黄（东王）/ 深红（北王），与清军绿、英军红都分得开。
+  taiping_soldier: `${ART_ROOT}/units/taiping_soldier`,
+  taiping_dongwang: `${ART_ROOT}/units/taiping_dongwang`,
+  taiping_beiwang: `${ART_ROOT}/units/taiping_beiwang`,
 };
 
 /**
@@ -717,6 +751,19 @@ export function unitArtOf(enemyId: string): string {
       return 'jp_officer';
     case 'en_boss_qing_zhitong':
       return 'qing_batou';
+    // 太平天国三幕：金田起义的清军副将、天京事变的东王 / 北王、
+    // 天京殉国的清英联军统帅。天京事变里双方都是太平军，所以东王用黄袍、
+    // 北王用深红袍，跟清军 / 英军在同一屏里也不会认错。
+    case 'en_boss_qing_fujiang':
+      return 'qing_batou';
+    case 'en_taiping_bing':
+      return 'taiping_soldier';
+    case 'en_boss_dongwang':
+      return 'taiping_dongwang';
+    case 'en_boss_beiwang':
+      return 'taiping_beiwang';
+    case 'en_boss_lianjun':
+      return 'xiang_rifle';
     default:
       break;
   }
@@ -828,3 +875,59 @@ export const TEX_CRATE = 'prop_opium_chest';
 
 /** 移动端视口抖动处理时的节流（ms） */
 export const RESIZE_THROTTLE = 120;
+
+/**
+ * 我方投射物的视觉与命中反馈读数（v3.17）。
+ *
+ * 甲方反馈「我方弹幕像细小颗粒、发射和命中都没手感」：以前箭是 6×3 的裸色块、
+ * 从 y−2+dirY*6（上身偏下）出手，命中只有几粒 2px 火花，远程命中甚至不走
+ * `damageEnemy()`，于是没有音效也没有任何镜头反馈。所有尺寸 / 时长 / 震动强度
+ * 集中在这里，别再往 LevelScene 里散落魔法数字。
+ *
+ * 震动是「弹幕命中」这一演出级的微震，仍统一从 `LevelScene.playHitShake()` 走，
+ * 并自带合并窗口：连射 / 多箭命中时不会把镜头一直抖着。
+ */
+export const PLAYER_SHOT_FX = {
+  /** 弹体（沿飞行方向为长边）与外层柔光、尾迹的尺寸 */
+  bodyW: 11,
+  bodyH: 5,
+  glowW: 17,
+  glowH: 9,
+  trailW: 10,
+  trailH: 3,
+  /** 剑气比箭矢更长一截，仍然是同一套三层画法 */
+  waveW: 17,
+  waveH: 7,
+  /** 枪口 / 弓弦闪光：存续 ms 与三角焰长 */
+  muzzleMs: 150,
+  muzzleReach: 16,
+  /** 命中扩散环：存续 ms 与最终半径（从 0.45 倍放大） */
+  ringMs: 210,
+  ringRadius: 14,
+  /** 命中火花在敌人档位之上追加的粒子数 / 尺寸倍率 */
+  sparkBonus: 2,
+  sparkScale: 1.45,
+  /** 命中微震：时长 ms / 相机强度 / 合并窗口 ms */
+  shakeMs: 55,
+  shakeAmp: 0.0018,
+  shakeCoalesceMs: 120,
+} as const;
+
+/**
+ * 全部地图只保留**最外圈边框**的阻挡（v3.19，v3.20 补水面）。
+ *
+ * 甲方原话：「把这些墙全去掉，所有地图的」——连续两轮报「有墙挡路」之后，
+ * 口径从「只清看得见竹子的伪装格」升级成「边框内一律可走」：房屋、城墙、
+ * 舷墙都不再挡人，`scene` 里只余最外圈那一行/列。
+ *
+ * **水面是唯一例外（v3.20）**：护城河 / 深海 / 浪脊 / 村道水渠 / 码头水面照旧
+ * 不可走（判定见 `MapRenderer` 传进 `blockingGrid` 的 `isSeaPixel`）。水本来就画得
+ * 明明白白「不能走」，放开之后角色会踩着浪走出海战图的船——那是穿帮，不是自由。
+ *
+ * 关掉的只是**阻挡**，不是**美术**：碰撞层还是 `paintWalls()` 的墙皮来源
+ * （老地图的村子、战场全靠它画），数据一个字节都没改。所以画面不变，
+ * 只是角色会从屋顶、城墙上走过去——这是甲方确认过的取舍。
+ *
+ * 想整体恢复原状：改成 `false` 即可（`core/collisionMode.ts` 会原样返回数据网格）。
+ */
+export const COLLISION_BORDER_ONLY = true;

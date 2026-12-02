@@ -47,6 +47,26 @@ export const SWAP_REJECT_TEXT: Record<WeaponSwapReject, string> = {
   switch_failed: '切换失败，已恢复原武器',
 };
 
+/**
+ * 换装后「还欠着多少攻击冷却」（v3.2 修）。
+ *
+ * 规则沿用 v1.8 的取舍：**换武器不许把冷却刷没**——否则来回切两件装备就能连砍，
+ * 攻击间隔形同虚设。所以旧冷却不会被清零。
+ *
+ * 但原样保留有个反直觉的后果：从火枪（2 秒一发）切成腰刀（0.45 秒一发），
+ * 手上是新刀、身上却还欠着火枪那 1.7 秒——玩家连按攻击毫无反应，只会认为
+ * 「换个武器把按键弄坏了」。所以夹一个上限：**新武器自己的一击间隔**。
+ * 快刀最多等 0.45 秒，慢枪仍然要等满它自己的 2 秒，两头都不吃亏。
+ *
+ * @param remainingMs 换装瞬间旧武器剩下的冷却（毫秒，可能为负）
+ * @param nextIntervalMs 新武器的攻击间隔（毫秒）
+ */
+export function cooldownAfterSwap(remainingMs: number, nextIntervalMs: number): number {
+  const left = Number.isFinite(remainingMs) ? remainingMs : 0;
+  const cap = Number.isFinite(nextIntervalMs) && nextIntervalMs > 0 ? nextIntervalMs : 0;
+  return Math.max(0, Math.min(left, cap));
+}
+
 /** 关卡里算「正在打」的两种模式：普通战斗与护送（护送同样会刷敌人） */
 export function isCombatPlayable(mode: string): boolean {
   return mode === 'combat' || mode === 'escort';

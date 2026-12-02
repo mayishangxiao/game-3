@@ -236,31 +236,65 @@ describe('正式美术资源', () => {
     }
   });
 
-  it('第一幕两张图除了边界和销烟池之外没有一格空气墙（甲方要求：除了边界全去掉）', () => {
+  it('第一幕两张图除了边界、销烟池与海面之外没有一格空气墙（甲方要求：除了边界全去掉）', () => {
     // 撞得住的格子必须看得见：边界用海/湿沙/礁石包边，场地内部一格不挡。
-    // 例外（2026-11 甲方新要求）：销烟池放大、人进不去，它的木框(6)/石灰(7)是看得见的装饰实心，
-    // 不是空气墙——只允许这两种砖在内部实心，其余任何内部实心格都算 bug。
+    // 例外一（2026-11 甲方新要求）：销烟池放大、人进不去，它的木框(6)/石灰(7)是看得见的装饰实心。
+    // 例外二（v3.6）：**海面**看得见是水，挡人属于设计而不是空气墙——act1b 右侧那片海
+    //   原来能走进去（人站在浪里），现在整片写进碰撞层，所以这里也要放行。
+    // 除这两类之外，任何内部实心格都算 bug。
     for (const file of ['map_ch00_act1a.json', 'map_ch00_act1b.json']) {
       const map = JSON.parse(readFileSync(join(PUBLIC, 'data', 'maps', file), 'utf8')) as {
         width: number;
         height: number;
         sky_rows?: number;
+        tile_colors?: Record<string, string>;
+        tile_styles?: Record<string, string>;
         layers: { name: string; data: number[][] }[];
       };
       const col = map.layers.find((l) => l.name === 'collision')!.data;
-      const rowOpen = (y: number) =>
-        Array.from({ length: map.width - 2 }, (_, i) => col[y][i + 1]).every((v) => v === 0);
-      let top = 0;
-      while (top < map.height && !rowOpen(top)) top++;
-      expect(top, `${file} 整张图没有一行完整可走`).toBeLessThan(map.height);
+      const gnd = map.layers.find((l) => l.name === 'ground')!.data;
+      /** 这一格是不是海面（与 MapRenderer / mapEdge.test 同口径） */
+      const isSea = (x: number, y: number): boolean => {
+        const tile = gnd[y][x];
+        if (!tile) return false;
+        const override = map.tile_styles?.[String(tile)];
+        if (override) return override === 'sea';
+        const hex = map.tile_colors?.[String(tile)];
+        if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return false;
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+        return b - r >= 60 && b - g >= 20;
+      };
+      // 「包边」= 从地图外圈沿实心格连通出去的那些格（外圈本身、成片的湿沙 / 礁石带）。
+      // 它们撞得住是预期的；**没长在包边上、又看不出是障碍**的实心格才是空气墙。
+      // 用连通性判而不是「第几行开始」，是为了别被「海面从这一行起」之类的数据变动带偏。
+      const w = map.width;
+      const h = map.height;
+      const borderSolid = new Set<string>();
+      const stack: [number, number][] = [];
+      for (let x = 0; x < w; x++) stack.push([x, 0], [x, h - 1]);
+      for (let y = 0; y < h; y++) stack.push([0, y], [w - 1, y]);
+      while (stack.length) {
+        const [x, y] = stack.pop()!;
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        if (col[y][x] === 0) continue;
+        const key = `${x},${y}`;
+        if (borderSolid.has(key)) continue;
+        borderSolid.add(key);
+        stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+      }
       const open: [number, number][] = [];
-      for (let y = top + 1; y < map.height - 1; y++) {
-        for (let x = 1; x < map.width - 1; x++) {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (col[y][x] === 0) continue;
+          if (borderSolid.has(`${x},${y}`)) continue;
           // 销烟池的池沿是**碰撞层**里 6(木框)/7(石灰) 标出的 7×4 格实心，
           // v1.8.8 起地面层那块装饰瓦片已删除（只剩 obj_pool 画的一个大长方体），
           // 所以豁免要看碰撞层，不能再拿 ground 的色号认池子，否则 28 格全被当成空气墙。
-          const isPoolRim = col[y][x] === 6 || col[y][x] === 7;
-          if (col[y][x] !== 0 && !isPoolRim) open.push([x, y]);
+          if (col[y][x] === 6 || col[y][x] === 7) continue;
+          if (isSea(x, y)) continue;
+          open.push([x, y]);
         }
       }
       expect(open, `${file} 场地内部仍有空气墙：${JSON.stringify(open)}`).toEqual([]);

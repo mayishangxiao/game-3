@@ -80,6 +80,20 @@ UNITS = {
         tassel=STAR,
         weapon="dao",
     ),
+    # 第一幕玩家（广东水师水勇）：蓝号衣 + 红门襟 + 红缨帽 + 长刀。
+    # v3.1 新增：鸦片战争的玩家原来借 `qing_officer`（那张是甲方出图的白胡子官人，
+    # 和 v3.0 太平军那套 2 头身小人不是一路），换成与 `taiping_soldier` 同一副骨架，
+    # 只把头巾换成清军缨帽——同屏对上绿营的绿号衣、英军的红上衣都分得开。
+    "qing_shuiyong": dict(
+        coat=BLUE,
+        coat_dark=INDIGO,
+        trim=RED,
+        trouser=PLUM_D,
+        hat="qing",
+        hat_color=INK,
+        tassel=RED,
+        weapon="dao",
+    ),
     # 清军把总：绿营的官，绿袍 + 金边
     "qing_batou": dict(
         coat=GREEN_D,
@@ -171,6 +185,44 @@ UNITS = {
         hat_color=INK,
         tassel=STAR,
         weapon="musket",
+    ),
+    # ------------------------------------------------------------------
+    # v3.0 太平天国三幕（金田起义 / 天京事变 / 天京殉国）
+    # 太平军一律「红巾 + 号衣」：红巾是史实里最认得出来的标志，
+    # 号衣用深蓝而不是红——红衣留给英军，战场上敌我一眼要分得开。
+    # ------------------------------------------------------------------
+    # 太平军战士：深蓝短打 + 红巾 + 红腰带 + 大刀
+    "taiping_soldier": dict(
+        coat=BLUE,
+        coat_dark=INDIGO,
+        trim=RED,
+        trouser=PLUM_D,
+        hat="bandit",
+        hat_color=RED_D,
+        tassel=RED,
+        weapon="dao",
+    ),
+    # 东王杨秀清：黄袍（东王本色）+ 金边 + 红巾 + 金柄马刀
+    "taiping_dongwang": dict(
+        coat=STAR,
+        coat_dark=SAND,
+        trim=RED_D,
+        trouser=RED_D,
+        hat="bandit",
+        hat_color=RED_D,
+        tassel=STAR,
+        weapon="sabre",
+    ),
+    # 北王韦昌辉：深红袍 + 金边 + 红巾 + 马刀（与东王的黄袍分得开）
+    "taiping_beiwang": dict(
+        coat=RED_D,
+        coat_dark=INK,
+        trim=STAR,
+        trouser=INK,
+        hat="bandit",
+        hat_color=RED_D,
+        tassel=STAR,
+        weapon="sabre",
     ),
     # 匪兵：土黄短打 + 褐头巾 + 大刀
     "bandit": dict(

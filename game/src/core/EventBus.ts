@@ -43,6 +43,11 @@ export interface HudPayload {
   cannonLeftMs?: number;
   /** 清王朝血条 0–100（老师要求的第一段历史总线） */
   dynasty?: number;
+  /**
+   * 太平军血条 0–100——《太平天国运动》这一幕的「我方血条」。
+   * 只有这一幕会传；其它幕缺省，HUD 那一行整块不出现。
+   */
+  taiping?: number;
   /** 本次关卡里是否输过（战败演出后仍继续，HUD 上要看得出来） */
   defeated?: boolean;
 }

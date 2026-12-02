@@ -25,6 +25,9 @@ export function createDefaultSave(cfg: BalanceConfig, now = new Date()): SaveDat
       graph: [],
       // 清王朝血条缺省满格（core/cannon.ts 的 DYNASTY_MAX 是同一份数字）
       dynasty: 100,
+      // 太平军血条缺省满格（core/taiping.ts 的 TAIPING_MAX 是同一份数字）；
+      // 只有《太平天国运动》那一幕会读它，其它幕原样留着
+      taiping: 100,
     },
     equipment: { weapon: null, head: null, body: null, legs: null, accessory: null },
     inventory: [],

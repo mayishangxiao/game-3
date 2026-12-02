@@ -13,7 +13,9 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_H, GAME_W, PALETTE, RENDER_SCALE, VIEW_H, VIEW_W } from '../core/constants';
 import { DEFEAT_BEATS, DEFEAT_TEXT, beatStart } from '../core/defeat';
+import type { IntroKind } from '../core/introCard';
 import { backdropImage } from '../gfx/Backdrop';
+import { introBackdropImage } from '../gfx/IntroBackdrop';
 import { setControlsVisible, setHudVisible } from '../core/EventBus';
 import { audio } from './AudioKit';
 import { FONT_UI } from '../gfx/TextStyle';
@@ -25,6 +27,15 @@ export interface DefeatCinematicOptions {
   line?: string;
   /** 小字落款（日期/地点），默认 1841 年 2 月 26 日 */
   note?: string;
+  /**
+   * 底图用哪一张地方的画（v3.23）。
+   *
+   * 默认 `'sea'` = 海战舰队全景（虎门、黄海那两场本来就是江面/海面）。
+   * 陆战必须传 `introKindOf(map_ref)`：同一段演出既服务「虎门城破」，也服务
+   * 「天京事变」「天京陷落」，写死舰队全景的话，天京城里的事变背后会停着一排炮舰
+   * （甲方 2026-11-29 截图）。传进来的 kind 直接复用开场卡那张底图，读起来是同一个地方。
+   */
+  kind?: IntroKind;
   /** 演出结束回调（此时画面已清干净，调用方去播剧情卡） */
   onDone: () => void;
 }
@@ -68,9 +79,22 @@ export class DefeatCinematic {
       .setDepth(DEPTH.overlay);
     this.parts.push(barTop, barBot, dark);
 
-    // 江面：用已经画好的海战背景当「镜头推向的江面」，避免再造一套美术。
-    const fleet = backdropImage(scene, DEPTH.overlay + 2).setAlpha(0);
+    // 底图：海战用已经画好的舰队全景当「镜头推向的江面」；陆战复用开场卡那张
+    // 「同一个地方」的画（城池 / 城破）。两张都是 480×270 整屏图，后面的推近逻辑通用。
+    const kind = opts.kind ?? 'sea';
+    const bg =
+      kind === 'sea'
+        ? backdropImage(scene, DEPTH.overlay + 2)
+        : introBackdropImage(scene, kind)
+            // `introBackdropImage` 的原点是左上角（铺满屏用），演出要绕中心推近，改回中心
+            .setOrigin(0.5, 0.5)
+            .setPosition(VIEW_W / 2, VIEW_H / 2)
+            .setDepth(DEPTH.overlay + 2);
+    const fleet = bg.setAlpha(0);
     this.parts.push(fleet);
+    // 陆战底图本身在生成时就按文字区压过一道暗（`artDimAt` 0.45），再叠 0.66 的墨色
+    // 会黑成一片、认不出地方；这里收一档，让「天王府 / 城墙缺口」还读得出来。
+    const darkTo = kind === 'sea' ? 0.66 : 0.46;
 
     // 大字 + 副行 + 落款。origin 0.5，缩放从小到大会自然居中放大。
     const big = scene.add
@@ -135,12 +159,12 @@ export class DefeatCinematic {
       // 下限也要跟着 RENDER_SCALE 走：写死 0.62 的话，R=3 时会被夹到 0.62，
       // 等于从 3 倍一路拉到 0.62，画面直接缩成一个点。
       cam.zoomTo(Math.max(0.62 * RENDER_SCALE, this.prevZoom * 0.7), DEFEAT_BEATS.pullback + 200, 'Sine.easeInOut');
-      scene.tweens.add({ targets: dark, fillAlpha: 0.66, duration: DEFEAT_BEATS.pullback, ease: 'Sine.easeInOut' });
+      scene.tweens.add({ targets: dark, fillAlpha: darkTo, duration: DEFEAT_BEATS.pullback, ease: 'Sine.easeInOut' });
     });
 
     // ── 第 3 拍：镜头真正落到江面（海战背景淡入并继续缓慢推近）。
     this.at(beatStart('fleet'), () => {
-      scene.tweens.add({ targets: fleet, alpha: 0.82, duration: DEFEAT_BEATS.fleet + 300, ease: 'Sine.easeOut' });
+      scene.tweens.add({ targets: fleet, alpha: kind === 'sea' ? 0.82 : 0.95, duration: DEFEAT_BEATS.fleet + 300, ease: 'Sine.easeOut' });
       fleet.setScale(1);
       scene.tweens.add({ targets: fleet, scale: 1.06, duration: 2600, ease: 'Sine.easeOut' });
     });

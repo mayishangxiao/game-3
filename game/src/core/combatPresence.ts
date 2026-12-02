@@ -160,8 +160,11 @@ const PRESENCE: Record<EnemyTier, PresenceDef> = {
   // 精英/主将：明显更硬。半抗击退、多一层护甲色块、脚下有微光。
   elite: {
     hitStopMs: 55,
-    shakeMs: 90,
-    shakeAmp: 0.004,
+    // v3.3：跟着 Boss 一档同比例收（−30%）：90ms / 0.004 → 63ms / 0.0028。
+    // 落在远程兵（60ms / 0.002）与 Boss（105ms / 0.0046）之间，
+    // 「砍得动 / 砍不动」仍按档递增，只是不再晃得难受。
+    shakeMs: 63,
+    shakeAmp: 0.0028,
     knockResist: 0.55,
     flashMs: 80,
     sparkN: 7,
@@ -186,8 +189,12 @@ const PRESENCE: Record<EnemyTier, PresenceDef> = {
   // Boss / 军舰：顿帧最长、震屏最强、完全打不动。气场更亮更大。
   boss: {
     hitStopMs: 90,
-    shakeMs: 150,
-    shakeAmp: 0.0065,
+    // v3.3：原来 150ms / 0.0065。Boss 战里一刀 400—500ms 就一下，150ms 的震屏
+    // 几乎没停过，再加上横扫/剑气一格多段命中，主观就是「镜头一直在摇」。
+    // 收到 105ms / 0.0046（约 −30%，幅度约 2.2px 逻辑像素），仍高于精英档
+    // （90ms / 0.004），「砍得动 / 砍不动」照样分得出来，只是不再晃得难受。
+    shakeMs: 105,
+    shakeAmp: 0.0046,
     knockResist: 1,
     flashMs: 110,
     sparkN: 10,
@@ -268,3 +275,27 @@ export function meleeSwingHits(
 
 /** 全部档位，供测试与调试遍历 */
 export const PRESENCE_TIERS: readonly EnemyTier[] = ['mob', 'standard', 'ranged', 'elite', 'boss'];
+
+/**
+ * Boss 命中震屏的合并窗口（ms）。
+ *
+ * 为什么只给 Boss：杂鱼 / 正规兵 / 精英的 shake 是 0 / 0 / 90ms，本身不会连成一片；
+ * Boss 的每一刀都会震，而近战攻速可以到 2—3 刀/秒，横扫与剑气还会在几十毫秒里
+ * 连出多次 `damageEnemy`。若每次各调一遍 `camera.shake()`，镜头等于被反复续命，
+ * 从「打击反馈」变成「持续晃动」。
+ *
+ * 280ms 的取值：比正常一刀的间隔（腰刀 450ms）短，所以**正常单砍一刀不少**；
+ * 只把同一刀里的多段命中、以及极快武器的一串命中合并成一次。
+ */
+export const BOSS_SHAKE_COALESCE_MS = 280;
+
+/** Boss 震屏冷却判定：到了允许时刻才震（现在未到 = 这一次被合并掉）。 */
+export function shouldBossShake(now: number, readyAt: number): boolean {
+  return now >= readyAt;
+}
+
+/** 震过一次之后，下一次允许震的时刻。 */
+export function nextBossShakeReadyAt(now: number): number {
+  return now + BOSS_SHAKE_COALESCE_MS;
+}
+

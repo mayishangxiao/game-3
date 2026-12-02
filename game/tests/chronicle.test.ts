@@ -127,7 +127,8 @@ describe('终局：清帝退位，而不是「到此收卷」', () => {
   });
 
   it('第二幕收尾改成了「后面还有戏」，不再带 end 动作', () => {
-    const act2Outro = dlg.dialogues.find((b) => b.id === 'dlg_ch00_act2_limit_outro');
+    // v3.0 起第二幕改成金田起义 / 天京事变 / 天京殉国三幕，收尾块也跟着换了名字
+    const act2Outro = dlg.dialogues.find((b) => b.id === 'dlg_ch00_act2_fall_outro');
     expect(act2Outro).toBeTruthy();
     for (const line of act2Outro!.lines) {
       expect((line as { action?: { type?: string } }).action?.type).not.toBe('end');

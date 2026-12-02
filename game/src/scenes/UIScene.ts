@@ -8,11 +8,12 @@ import { DEPTH, HUD_H, PALETTE, VIEW_H, VIEW_W } from '../core/constants';
 import { InputSystem } from '../systems/InputSystem';
 import { EV, bus, emitOpenWeaponBag, getCannonVisible, getControlsVisible, getHudVisible, getSceneLabel, getWeaponBagVisible, setControlsVisible, type HudPayload, type SceneLabelPayload, type ToastPayload } from '../core/EventBus';
 import { DYNASTY_MAX } from '../core/cannon';
+import { TAIPING_MAX, TAIPING_NAME } from '../core/taiping';
 import { FONT_UI } from '../gfx/TextStyle';
 import { audio } from '../systems/AudioKit';
 import { bgm } from '../systems/Bgm';
 import { flushPersist, getSave, persist } from './BootScene';
-import { hideDialogue, hideFloat, hideOverlay, hidePauseScreen, scaleHudButtons, setHudDynasty, setHudLevel, setHudObjective, setHudScene, setHudVisible, setHudWeapon, showDialogue, showOverlay, showPauseScreen, showToast } from '../systems/DomUi';
+import { hideDialogue, hideFloat, hideOverlay, hidePauseScreen, scaleHudButtons, setHudDynasty, setHudLevel, setHudObjective, setHudScene, setHudTaiping, setHudVisible, setHudWeapon, showDialogue, showOverlay, showPauseScreen, showToast } from '../systems/DomUi';
 
 const BAR_X = 6;
 const BAR_W = 84;
@@ -45,6 +46,8 @@ export class UIScene extends Phaser.Scene {
   private detailText!: Phaser.GameObjects.Text;
   /** 最近一次的清王朝血量，只在变化时重排文本 */
   private dynastyShown = -1;
+  /** 最近一次的清王朝剩余比例，交给 DOM 血条画宽度 */
+  private dynastyRatio = 1;
   /** 整块 HUD 是否可见（开场情境卡期间藏起来） */
   private hudShown = true;
   /** 本次关卡是否已经输过（决定「战败」标记显不显示，见 applyHud / setHudShown） */
@@ -242,6 +245,11 @@ export class UIScene extends Phaser.Scene {
     }
     this.toastText.setAlpha(0);
     this.scenePlate.setVisible(false);
+    // 清王朝血条的底色与填充也搬到 DOM（#dom-hud-dynbar）：canvas 这份按逻辑坐标画，
+    // 2 倍后缓冲下红条会横切战役条第二行（实拍「第二幕 · 事变①」被切了一刀）。
+    // 和 pauseText 一样永久藏掉，别让 setHudShown(true) 再点亮。
+    this.dynBack.setVisible(false);
+    this.dynastyFill.setVisible(false);
     // LevelScene 会在 launch('UI') 之后立刻进节点并发出 CONTROLS_VISIBLE，
     // 而 UIScene 的 create() 要下一帧才跑 —— 那一条事件会被丢掉。这里按模块级状态补一次。
     this.inputSystem.setShown(getControlsVisible());
@@ -317,18 +325,30 @@ export class UIScene extends Phaser.Scene {
     // 清王朝血条
     if (p.dynasty !== undefined) {
       const dyn = Phaser.Math.Clamp(p.dynasty, 0, DYNASTY_MAX);
+      this.dynastyRatio = DYNASTY_MAX > 0 ? dyn / DYNASTY_MAX : 0;
       this.dynastyFill.width = Math.max(0, (DYN_W * dyn) / DYNASTY_MAX);
       this.dynastyFill.setFillStyle(dyn < 35 ? PALETTE.redDark : PALETTE.redBright);
       if (dyn !== this.dynastyShown) {
         this.dynastyShown = dyn;
         this.dynastyText.setText(`清王朝 ${dyn}`);
-        setHudDynasty(`清王朝 ${dyn}`, this.defeatedNow);
       }
     }
     // 「战败」标记不能走 setHudShown 的统一开关：那个开关收/放 HUD 时会把
     // 所有部件一起点亮，导致没输过也显示「战败」。这里记住状态，收放时按状态给。
     this.defeatedNow = p.defeated === true;
-    setHudDynasty(`清王朝 ${p.dynasty ?? 0}`, this.defeatedNow);
+    // v3.0：太平天国这一幕里输的是太平军，玩家并不代表清军。此时把「战败」挂在
+    // 「清王朝 100」后面，会被读成「清朝战败」——和第三幕「清军赢了、国运才掉 15」
+    // 正好相反。有太平军血条时这条标记交给太平军一侧（清零即战败），这里不标。
+    setHudDynasty(`清王朝 ${p.dynasty ?? 0}`, this.defeatedNow && p.taiping === undefined, this.dynastyRatio);
+
+    // 太平军血条（v3.0）：只有《太平天国运动》这一幕会传 `taiping`。
+    // 不传 = 整块 DOM 收掉，别的幕不会凭空多出一条「我方血条」。
+    if (p.taiping !== undefined) {
+      const tp = Phaser.Math.Clamp(p.taiping, 0, TAIPING_MAX);
+      setHudTaiping(`${TAIPING_NAME} ${tp}`, tp / TAIPING_MAX);
+    } else {
+      setHudTaiping('', 0);
+    }
   }
 
   private onObjective(text: string): void {
@@ -471,10 +491,11 @@ export class UIScene extends Phaser.Scene {
       ...this.hpBars,
       this.hpBack,
       this.expBar,
-      this.dynastyFill,
       this.hudStrip,
       this.expBack,
-      this.dynBack,
+      // **清王朝血条的 dynBack / dynastyFill 不在这里**：色块已搬到 DOM
+      // （#dom-hud-dynbar），canvas 那份在 create 里永久藏掉。放进来会被
+      // setHudShown(true) 重新点亮，和 DOM 那条并排成两条血条。
       // **顶部两枚按钮不在这里出现**：它们由 syncTopButtons() 统一管，
       // 要同时兼顾「HUD 整块收起」和「换武器面板打开」两个开关。
       // **pauseText 不在这里出现**：它的文字已经搬到 DOM（#dom-pause-btn），
