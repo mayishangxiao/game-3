@@ -301,6 +301,12 @@ export interface MapDef {
    */
   battle_scars?: boolean;
   /**
+   * 场景专属的地面装饰 id（v3.28）：只往烘好的地面纹理上画纯背景细节，
+   * **不登记碰撞、不进交互列表**。当前只有虎门销烟图用 `humen_opium`，
+   * 数据见 `core/humenDecor.ts`、绘制见 `gfx/HumenDecor.ts`。
+   */
+  scene_decor?: string;
+  /**
    * Boss 的固定落点（格坐标，取格心）。
    *
    * 默认算法是「地图右端 −100px」，对炮台那种整片可走的图够用；

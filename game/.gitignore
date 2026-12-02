@@ -65,6 +65,7 @@ tools/_cdp/*/
 !tools/_cdp/hub-mobile.mjs
 # 阵营血条固定/预设展示探针（2026-12-02：重进同幕不扣血、存档哨兵值不参与显示）
 !tools/_cdp/faction-health.mjs
+!tools/_cdp/humen-decor.mjs
 # 战斗 UI／空气墙探针（「闪」键不被 HUD/画布裁切且可点 / 实心格边界亮沿像素）
 !tools/_cdp/battle-ui.mjs
 # 强化三选一「选中 → 确认」两步流程探针（真实鼠标连点不生效 / 未选中确认无效 / 确认才生效）

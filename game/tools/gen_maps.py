@@ -88,6 +88,9 @@ map_a = {
     "width": W,
     "height": H,
     "tileset": "placeholder",
+    # v3.28 场景装饰：只画进地面纹理，不登记碰撞（见 core/humenDecor.ts）。
+    # 本脚本仍不可整表重跑覆盖 JSON（箱子坐标手工调过），改装饰只需动 JSON 这一行。
+    "scene_decor": "humen_opium",
     "tile_colors": BEACH_COLORS,
     "spawn": {"x": 4, "y": 13},
     "layers": [

@@ -2,7 +2,7 @@
 
 > 测试在这个项目里不是「覆盖率作业」，而是**把设计意图钉住的钉子**。凡是「看起来像 bug、其实是有意为之」的地方，都有一条测试写着原因，防止后来的人（包括我自己）把它「修」掉。
 >
-> 现状：**47 个文件 / 809 条测试**，全在 node 环境跑（不 import Phaser），`pnpm test` 3 秒内跑完。
+> 现状：**48 个文件 / 820 条测试**，全在 node 环境跑（不 import Phaser），`pnpm test` 3 秒内跑完。
 
 ## 怎么跑
 
@@ -21,6 +21,7 @@ pnpm exec vitest run tests/dungeon.test.ts   # 只跑一个文件
 
 | 文件 | 被测模块 | 锁住的不变量（为什么值得有） |
 | --- | --- | --- |
+| `humenDecor.test.ts` | `src/core/humenDecor.ts` / `src/gfx/HumenDecor.ts` / `src/gfx/opiumSmoke.ts` | **虎门销烟场景装饰（11 条）**：只有虎门图声明 `scene_decor`；11 种 / 26 件都在 480×256 内；装饰不写碰撞网格 / 交互列表、不压住池子与 8 只箱子 / 林则徐 / 出口；颜色全在 24 色盘、金黄只在旗幡；常驻轻烟有上限且 SHUTDOWN 收干净。 |
 | `humenPool.test.ts` | `src/core/constants.ts` / `public/data/maps/map_ch00_act1a.json` | **虎门销烟池：v1.8.8 单一大长方体 + v1.8.9 林则徐不被遮挡（13 条）**：地面层不得再有 6/7 装饰瓦片（修之前它与 `obj_pool` 各画一个长方体）、全图只有一个 deposit、其它地图没被脚本误伤；碰撞层 6/7 仍是完整 7×4 = 28 格且不越界（池子依旧挡人）、`HUMEN_POOL` 的 112×64 与这 28 格的像素范围严格相等、`obj_pool` 格坐标 (18, 9.5) 正好是池区几何中心；8 箱 / 出口坐标一格未动、林则徐是唯一为「不被池子盖住」而挪动的物件（新坐标 (17, 13.5)）。**v1.8.9 新增 6 条**：尺寸仍是各自真值（池 112×64 / 人 24×32，不许靠缩池子露脸）、人形包围盒完全在池下沿之外且离池沿 ≥4px、NPC 层级高于池水/白沫/池沿 (`entityDepth > deco+3`) 但低于特效与 HUD、站位可走且不落进任何虚拟按键命中圈 (`CONTROL_LAYOUT` + `CONTROL_HIT_PAD`)、不与箱子/出口包围盒重叠、玩家仍在 26px 交互半径内。实拍由 `tools/_cdp/pool-single.mjs` 验证。 |
 | `sceneDialogue.test.ts` | `src/core/sceneDialogue.ts` / `public/data/**` | **v1.8.7 场景对白完整性 + v1.9.0 NPC 只搭一次话（14 条）**：5 条纯函数（在场人物兜底、逐句说话人继承、场景人物 = 开场∪收尾、显示名标签、收尾闸门每场只放行一次）；2 条对白数据（17 人显示名齐全、每段每句都有说话人且都在 npcs / 在场名单内）；3 条场景清单（9 个剧情节点 + 3 个副本都必须有**不同**的开场与收尾对白，`participants` 与两段实际说话人集合严格相等，11 张事件卡 `figures` 非空且可查显示名）。守的是甲方「每个场景都明确包含参与对话的人物及说话人归属，覆盖开场与战斗结束收尾」——以后新增节点/副本忘了写 `outro_dialogue_ref` 或漏标人物，这里直接红。**v1.9.0 另加 4 条**：`isNpcInteractable` 闸门（谈完的 NPC 不再是交互目标、别人还能谈、换场景后可再谈）、林则徐「只搭一次话」的三条（`npc_talk` 的正台词与对象自带 `dialogue_ref` 不是同一段、兜底那段确实是旁白块）——修的是「第一次和林则徐对话后，再按交互键会一直重复旁白」。场景侧由 `tools/_cdp/pool-single.mjs` 实拍。清单见 `design/14_scene_dialogue_roster.md`。 |
 | `balance.test.ts` | `src/core/balance.ts` | 断言值抄自设计书 4.4 / 4.2 / 4.3 / 4.7 的表格与公式：计算公式（HP 100+18L / ATK 10+2.2L / DEF 4+1.2L）、经验曲线 300+60(L−1)、Boss HP = 精英 ×6.7 = 1206、伤害公式（暴击/弱点 ×2.5/等级压制 DEF×0.7/最低 1）、强化每级 +6%（上限 +5）、拆解价值、知识加成每 10 张 +2% 上限 +20%。旧稿里 Lv37/Lv54 那两行已随「只到 Lv8」从设计书删除，测试仍按公式校验任意等级。**这是「设计书与代码一致」的机器凭据**，改数值就得同时改设计书，否则这里红。装备存在感（v1.5）：`compareWithEquipped` 八种情形（更高 / 更低 / 换槽 / 空槽 / 强化参与 / 词条不参与 / 相等 / 跨属性不抵消）、`formatStatDelta` 文本带 ▲▼、`enhanceGain`/`firstGainfulEnhance` 的取整归零档、16 件基础装备首次有收益等级、`weapon_ref` 透传且指向真实 `cfg.weapons`。。**v3.2 补 2 条**：`normalizeDamage()` 把浮点伤害四舍五入、0/负数/NaN/∞ 一律兜底成 1；`computeDamage()` 连跑 200 次（含暴击与随机浮动）出伤必须是整数。**v3.24 补 8 条（波次强度递增，v3.24.1 起 HP +24%）**：`waveScaleOf` 第 1 波恒 ×1、每波线性叠加（HP +24% / ATK +10% / DEF +5%）、封顶 `max_waves`、负数/NaN/小数退回第 1 波、`config.json` 与 `DEFAULT_WAVE_SCALE` 逐字段一致、四波收尾落在 1.4—1.8（不是磨血）；另有三条源码锁：`spawnEnemy` 必须把 `waveStrengthStep(waveIdx)` 传进 `enemyStats`、门禁只放战役战斗（副本/护送不涨）、波次提示必须写在 `spawnWave()` 里（写在清波那一刻会被强化卡 `hideToast()` 掉） |

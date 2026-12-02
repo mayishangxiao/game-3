@@ -3,6 +3,7 @@
   "width": 30,
   "height": 16,
   "tileset": "placeholder",
+  "scene_decor": "humen_opium",
   "tile_colors": {
     "1": "#CFA26A",
     "2": "#A8763F",

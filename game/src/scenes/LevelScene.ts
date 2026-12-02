@@ -10,6 +10,8 @@
 import Phaser from 'phaser';
 import { ART, BG_TEX, CHAR_H, CROWD_SCALE, CROWD_TEX, DEPTH, entityDepth, FIELD_H, FX_CANNON_FRAMES, FX_FRAME_MS, FX_TEX, HUMEN_POOL, LQ_SHEET_TEX, MELEE_RANGE_MAX, NPC_ART, NPC_FOOT_OFFSET_Y, PALETTE, PLAYER_SHOT_FX, qualityStyleOf, PART_ART, PART_ART_ROOT, partKey, RENDER_SCALE, SCAR_TEX, SEA_SHEET_TEX, SEA_TILESET_ID, SHIP_TEX, SUNNY_GROUND_PROPS, SUNNY_PROPS, sunnyPropKey, TEX_CRATE, TILE, TP_SHEET_TEX, TP_TILESET_ID, UNIT_ART, VIEW_H, VIEW_W, YOSHINO_TEX, ZHIYUAN_TEX, type SunnyProp } from '../core/constants';
 import { dataLoader, type ChapterBundle } from '../core/DataLoader';
+import { HUMEN_DECOR_ID } from '../core/humenDecor';
+import { startOpiumSmoke } from '../gfx/opiumSmoke';
 import {
   rollQuality,
   rollSlot,
@@ -294,6 +296,8 @@ export class LevelScene extends Phaser.Scene {
   private node!: NodeDef;
 
   private map: MapRenderer | null = null;
+  /** 虎门销烟池的常驻轻烟；每次重建世界先停旧的，SHUTDOWN 也停 */
+  private stopOpiumSmoke: (() => void) | null = null;
   /**
    * 无地图节点（过场/抉择）身后的布景地图。`map_ref=null` 时没有 player/world，
    * 旧版只剩一片黑底；这里只铺瓦片，不建玩家、不刷敌人、不生成可交互物。
@@ -1077,6 +1081,8 @@ export class LevelScene extends Phaser.Scene {
       this.loadingLabel = null;
       // 地图纹理是按实例烘的，过场布景不跟着 Phaser 的显示列表自动回收
       this.clearBackdrop();
+      this.stopOpiumSmoke?.();
+      this.stopOpiumSmoke = null;
       // 面板可能在节点结算 / 暂停返回主菜单时还开着，先把全局界面状态还回去
       this.closeWeaponBag('auto');
       setWeaponBagVisible(false);
@@ -2874,6 +2880,17 @@ export class LevelScene extends Phaser.Scene {
     // 地图上的可交互物
     for (const obj of def.objects) {
       this.spawnWorldObject(obj);
+    }
+
+    // 虎门销烟：池子常驻淡烟。只在 data 声明了 scene_decor 的图上起，别的图零影响；
+    // 重建世界时先停上一轮，避免两个 timer 同时往池子上冒烟。
+    this.stopOpiumSmoke?.();
+    this.stopOpiumSmoke = null;
+    if (def.scene_decor === HUMEN_DECOR_ID) {
+      const pool = def.objects.find((o) => o.kind === 'deposit');
+      if (pool) {
+        this.stopOpiumSmoke = startOpiumSmoke(this, (pool.x + 0.5) * TILE, (pool.y + 0.5) * TILE);
+      }
     }
   }
 

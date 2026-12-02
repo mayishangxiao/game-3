@@ -34,9 +34,11 @@ import {
   lighterOf,
 } from '../core/constants';
 import { buildBlocking, type BlockReason } from '../core/collisionMode';
+import { HUMEN_DECOR_ID } from '../core/humenDecor';
 import { borderEdgeHints } from '../core/mapEdge';
 import { styleOfCell, tileStyleOfHex, type TileStyle } from '../core/tileStyle';
 import type { MapDef, MapLayer, MapTrigger } from '../core/types';
+import { paintHumenDecor } from './HumenDecor';
 import { markPixel } from './PixelArt';
 
 export interface SolidGrid {
@@ -402,6 +404,9 @@ export class MapRenderer {
         this.paintTile(ctx, x * TILE, y * TILE, hex, style);
       }
     }
+    // 场景装饰画在地砖之上、人物之下。它只落进这张 canvas，**不碰 grid.solid**：
+    // 篱笆/工棚看着像障碍，但登记碰撞就会让第一幕的空气墙问题回归。
+    if (this.def.scene_decor === HUMEN_DECOR_ID) paintHumenDecor(ctx);
     // 残破化痕迹画在地砖之上、远景之下（远景条所在的那几行不沾血，免得船身上糊一片）
     if (this.def.battle_scars) this.paintScars(ctx, w, h, skyRows * TILE);
     tex.refresh();
