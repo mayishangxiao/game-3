@@ -36,7 +36,7 @@ import {
 import { buildBlocking, type BlockReason } from '../core/collisionMode';
 import { HUMEN_DECOR_ID } from '../core/humenDecor';
 import { borderEdgeHints } from '../core/mapEdge';
-import { styleOfCell, tileStyleOfHex, type TileStyle } from '../core/tileStyle';
+import { blockingReasonOfCell, styleOfCell, tileStyleOfHex, type TileStyle } from '../core/tileStyle';
 import type { MapDef, MapLayer, MapTrigger } from '../core/types';
 import { paintHumenDecor } from './HumenDecor';
 import { markPixel } from './PixelArt';
@@ -166,18 +166,21 @@ export class MapRenderer {
     }
     // 有效阻挡：v3.19 起「边框内随便走」（甲方「把这些墙全去掉，所有地图的」）。
     // v3.20 补一条：**水面照旧不可走**——水是画得明明白白的「不能走」，放开之后
-    // 玩家能踩着浪走出海战图的船、走到天京护城河里去。判定直接复用 `isSeaPixel`
-    // （24 色盘里的海蓝档 b−r≥60 且 b−g≥20），不用另立一张瓦片表。
+    // 玩家能踩着浪走出海战图的船、走到天京护城河里去。
+    // v3.29 再补一条：**船舷 / 舷墙也照旧不可走**——甲板图那圈船帮在贴图上是实体
+    // 边界，放开后玩家踩着船帮就走进了海面，看着就是「空气墙和贴图边界不合」。
+    // 两条合成 `isBlockingTileAt`（sea + hull），是「贴图边界」的唯一判定；
+    // 水边提示 / 落水打捞仍走 `isSeaAtWorld`（只认 sea），两者不能混。
     // 这一步必须夹在「登记碰撞」之后、「刷墙皮」之前：两张画布（paintWalls /
     // paintBorder）继续读数据网格，只有走位判定改读 blockSolid。
-    const isWater = (x: number, y: number): boolean => this.isWaterAt(x, y);
+    const isBlocking = (x: number, y: number) => this.blockingReasonAt(x, y);
     // 唯一装配点：原因 → 封孤格 → 布尔网格。三者的口径永远一致
     // （`blockSolid` 就是 `reasons` 的非空投影，F2 叠层上看到什么就是撞到什么）。
     const block = buildBlocking(
       this.grid.solid,
       COLLISION_BORDER_ONLY,
       this.def.sky_rows ?? 0,
-      isWater,
+      isBlocking,
       this.def.spawn,
     );
     this.blockSolid = block.block;
@@ -617,6 +620,22 @@ export class MapRenderer {
     return styleOfCell(this.def, this.groundData, gx, gy) === 'sea';
   }
 
+  /**
+   * 这一格是不是「贴图上是实体边界、不能放开」——海或船舷（v3.29）。
+   *
+   * 走 `core/tileStyle.ts → isBlockingCell()`，和水面判定同源但多认 `hull`：
+   * `keepSolid` 用它把甲板图那圈舷墙挡回来（贴图上是船帮，放开就能踩着走进海）。
+   * 只用于「挡不挡人」；水边提示 / 落水打捞走 `isSeaAtWorld`，不要换成这个。
+   */
+  isBlockingTileAt(gx: number, gy: number): boolean {
+    return this.blockingReasonAt(gx, gy) !== null;
+  }
+
+  /** 同 `isBlockingTileAt`，但带原因档，给 `keepSolid` / F2 叠层区分海与船帮 */
+  blockingReasonAt(gx: number, gy: number): 'water' | 'hull' | null {
+    return blockingReasonOfCell(this.def, this.groundData, gx, gy);
+  }
+
   /** 这个像素点在地砖数据里是不是海（残破化痕迹只在陆地上画） */
   private isSeaPixel(x: number, y: number): boolean {
     return this.isWaterAt(Math.floor(x / TILE), Math.floor(y / TILE));
@@ -885,6 +904,7 @@ export class MapRenderer {
       border: PALETTE.plumMid,
       sky: PALETTE.greyLight,
       water: PALETTE.indigo,
+      hull: PALETTE.brownDark, // v3.29：船帮画成深棕，和贴图一致，别混进靛蓝水面
       data: PALETTE.redDark,
       pocket: PALETTE.brownDeep,
     };

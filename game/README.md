@@ -222,7 +222,7 @@ HUD 里所有中文都搬到了 `#dom-ui`（DOM 层），而 **DOM 不吃 Phaser
 
 验证脚本：`node tools/_cdp/domstale.mjs "<msedge.exe>" <url> <out>` —— 走 Hub→Level→Hub→Level 四跳，逐跳把 `#dom-ui` 的子元素列出来（第二跳之后是关键，隐式钩子的坑只在第二次离开时暴露）。本地与线上四跳均干净、`errors: []`；`touch.mjs` 7/7、`salvo.mjs` ALL PASS。右上两枚按钮的专项是 `node tools/_cdp/top-buttons-label.mjs "<msedge.exe>" [staticDir] <out>`（45 项断言，含缩放对齐、暂停/背包往返、场景停建与 DOM 清理）。
 
-### 单元测试锁定了什么（48 个文件 / 820 条）
+### 单元测试锁定了什么（48 个文件 / 824 条）
 
 | 文件 | 数量 | 锁定内容 |
 | --- | --- | --- |
@@ -238,7 +238,7 @@ HUD 里所有中文都搬到了 `#dom-ui`（DOM 层），而 **DOM 不吃 Phaser
 | `mapEdge.test.ts` | 31 | 地图边界提示与阻挡口径（v3.4 建立、v3.6 收敛成外轮廓、v3.19 边框内随便走、v3.20 补水面、v3.22 判定收敛成 `blockReason`）：`borderEdgeHints` 极值法的七条几何口径（外圈实心时贴边照画、内部孤立石块**不勾**、`sky_rows` 带内不产出）、`tp_city` 左侧一整列 / `tp_battlefield` 城墙缺口 x14..17 的真实条数、**海面必须全部写进碰撞层**、地面瓦片「同 id 既实心又可走」的伪装格 lint；**边框内随便走**（内部一格不留 / 边框原样照抄 / 开关关掉原样返回 / 真实地图内部只剩水面是实心）；**v3.22 五档原因**（`sky`/`border`/`water`/`data`/`pocket` 各有专测 + 优先级顺序 + 出界恒 `border`）、**孤格封口**（只封数据本实心的格子、不误封码头货箱外的空地、封完 BFS 仍连通）、**水边提示节流**与 F2 叠层接线源码锁 |
 | `narrowPass.test.ts` | 8 | v3.5 窄口对位：`fitNarrowPass` 只改另一轴、超过 `NUDGE_MAX` 不硬吸、四周全挡返回 0、斜向不吸、吸附量是步长整数倍 |
 | `mapConnectivity.test.ts` | 10 | **v3.22 改审运行时网格**：不再 BFS `collisionOf()`（没人用的数据），而是跑 `buildBlocking(solid, on, sky_rows, isWater, spawn)` 的 `block`；出生点可走、所有可走格 BFS 可达（不许孤岛，`sealPockets` 之后仍连通）、王府门洞 ≥2 格、`moveWithCollision` 必须接 `fitNarrowPass` |
-| `tileStyle.test.ts` | 11 | **v3.22 `tile_styles` 不再死数据**：`styleOfTileId` 先查配置覆盖、拼错（`"seaa"`/`"Sea"`）回落色阶推断；24 色盘逐档映射；`act3_factory`/`act4_beijing`/`act5_wuchang` 三图 36 条配置真的生效；海面识别阈值只在 `tileStyle.ts` 里 |
+| `tileStyle.test.ts` | 12 | **v3.22 `tile_styles` 不再死数据**：`styleOfTileId` 先查配置覆盖、拼错（`"seaa"`/`"Sea"`）回落色阶推断；24 色盘逐档映射；`act3_factory`/`act4_beijing`/`act5_wuchang` 三图 36 条配置真的生效；海面识别阈值只在 `tileStyle.ts` 里 |
 | `introCard.test.ts` | 13 | 开场卡版头三段（v3.21）：时间/事件名/地点不重叠、事件名 ≤13.5em 且必须含「·」或「vs」、不许拿地点当标题；遍历全部 banner 节点卡这四条。**v3.23 加 3 条**：城破演出底图按地方选（海战=舰队全景、陆战复用开场卡那张图）、调用方必须传 `introKindOf(...)`、四种地图各自映射对 |
 
 | `factionHealth.test.ts` | 7 | **2026-12-02 阵营血条固定/预设展示**：长廊血量按已通关幕落 100→70→55→35→25→0、每幕开局/收尾刻度只看幕顺序、终局后重打第一幕仍 100、太平军按节点 100→55→0 且重复计算一致；源码锁禁止场景再读写 `progress.dynasty/taiping` |
@@ -267,7 +267,7 @@ HUD 里所有中文都搬到了 `#dom-ui`（DOM 层），而 **DOM 不吃 Phaser
 | `unitArt.test.ts` | 9 | 兵种贴图完整性（v1.9.1）：26 个兵种 × 四朝向都在、尺寸 24×32、透明底、左右不是镜像、`unitArtOf()` 对数据里每个敌人 id 都映射到存在的兵种、第二幕与副本的新兵种不退化成英军 |
 | `pixelFont.test.ts` | 15 | 像素中文字的判定规则（v1.9.1，设计书 4.9.2 方案 ②）：≥16px 且 ≤18 码点才点阵化、8–15px 小字一律不点阵化（甲方 m01507/m14676 那条）、大字号长段落不点阵化、长度按码点算、`resolution` 必须是 1、描边色与文字色不同 |
 | `chronicle.test.ts` | 12 | **年表与国运（v1.9.2）**：五幕 `seq` 1..5 且幕名齐全、`year_label` 严格递增（1840/1851/1861/1898/1911）、`period` 覆盖 1840 与 1912；`dynasty_after` 都在 0..100、严格递减、最后一幕为 0、单幕跌幅 ≤40；终局——最后节点收尾必须是 `dlg_ch00_final`、台词含「退位 / 帝制」、**全剧不许再出现「到此收卷」**、第二幕收尾不带 `end` |
-| `seaMap.test.ts` | 20 | **v2.1 黄海海战 + v2.6 双舰交锋**：地图必须是 `tp_sea` / 30×16 / `sky_rows=4`、甲板 BFS 全可达、吉野号是 ship 船体且 `boss_anchor` 落在近战 60px 内、文案不许残留「平壤 / 城下 / 阵地 / 后路」；吉野 6 帧颜色 ≥14 / 帧间差异 ≥60 / 无蓝水线 / 日章旗；`ship_duel` 五项对比齐全、交锋阶段递减、撞舰收尾、源码接线 |
+| `seaMap.test.ts` | 23 | **v2.1 黄海海战 + v2.6 双舰交锋**：地图必须是 `tp_sea` / 30×16 / `sky_rows=4`、甲板 BFS 全可达、吉野号是 ship 船体且 `boss_anchor` 落在近战 60px 内、文案不许残留「平壤 / 城下 / 阵地 / 后路」；吉野 6 帧颜色 ≥14 / 帧间差异 ≥60 / 无蓝水线 / 日章旗；`ship_duel` 五项对比齐全、交锋阶段递减、撞舰收尾、源码接线 |
 | `lateQingMap.test.ts` | 10 | **v2.2 洋务及之后地图**：第三套图集 `tp_late_qing` 的拼版/单图/登记表、渲染与预加载登记、三张图的瓦片 id 与回退配色、出生点 BFS 与右侧出怪点、**装置按年代分布**、三幕不再复用 `map_ch00_tp_*`，以及**会馆图右端四个 1 格宽凹槽 `(28,1)(28,2)(28,13)(28,14)` 已封成墙**（瓦片必须一起换成 `#2F2B45`，只改碰撞会留空气墙） |
 | `portraits.test.ts` | 7 | **v2.2 对话立绘**：人人有脸（NPC 与实际 speaker）、96×112 RGBA、颜色数 ≥400 挡回 16 色占位图、林则徐 / 关天培 md5 锁死 |
 

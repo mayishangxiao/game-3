@@ -29,7 +29,7 @@
 export function borderOnlySolid(
   solid: boolean[][],
   keepTopRows = 0,
-  keepSolid?: (x: number, y: number) => boolean,
+  keepSolid?: KeepSolid,
 ): boolean[][] {
   // 判定本体只有 `blockReasonAt()` 一处，这里只负责「reason 非空即挡人」。
   // 以前这里另写了一遍三段 if，改一条规则要同步两处——F2 叠层上色和实际撞墙
@@ -49,7 +49,14 @@ export function borderOnlySolid(
  * 玩家撞到看不见的东西时，先问这一格是哪一档，比对着三段 if 猜快得多；
  * F2 调试叠层就是按这几档上色的（见 `MapRenderer.toggleBlockDebug()`）。
  */
-export type BlockReason = 'sky' | 'border' | 'water' | 'data' | 'pocket';
+export type BlockReason = 'sky' | 'border' | 'water' | 'hull' | 'data' | 'pocket';
+
+/**
+ * `keepSolid` 谓词可以返回 `true`（沿用旧的「当水记」）或直接给一个原因档。
+ * v3.29 起舷墙用 `'hull'`，让 F2 叠层把船帮和水面分开上色——贴图上是深棕船体，
+ * 调试层就不该画成靛蓝海水。
+ */
+export type KeepSolid = ((x: number, y: number) => boolean | BlockReason | null) | undefined;
 
 /**
  * 单格判定本体 —— `borderOnlySolid()` / `reasonGrid()` / F2 叠层共用这一条。
@@ -61,7 +68,7 @@ export type BlockReason = 'sky' | 'border' | 'water' | 'data' | 'pocket';
 export function blockReasonAt(
   solid: boolean[][],
   skyRows: number,
-  isWater: ((x: number, y: number) => boolean) | undefined,
+  keepSolid: KeepSolid,
   x: number,
   y: number,
 ): BlockReason | null {
@@ -72,7 +79,10 @@ export function blockReasonAt(
   if (y < skyRows) return v ? 'sky' : null;
   if (!v) return null;
   if (y === 0 || y === solid.length - 1 || x === 0 || x === row.length - 1) return 'border';
-  return isWater && isWater(x, y) ? 'water' : null;
+  if (!keepSolid) return null;
+  const kept = keepSolid(x, y);
+  if (!kept) return null;
+  return kept === true ? 'water' : kept;
 }
 
 /**
@@ -85,7 +95,7 @@ export function blockingGrid(
   solid: boolean[][],
   on: boolean,
   keepTopRows = 0,
-  keepSolid?: (x: number, y: number) => boolean,
+  keepSolid?: KeepSolid,
 ): boolean[][] {
   return on ? borderOnlySolid(solid, keepTopRows, keepSolid) : solid;
 }
@@ -101,7 +111,7 @@ export function reasonGrid(
   solid: boolean[][],
   on: boolean,
   keepTopRows = 0,
-  keepSolid?: (x: number, y: number) => boolean,
+  keepSolid?: KeepSolid,
 ): (BlockReason | null)[][] {
   return solid.map((row, y) =>
     row.map((v, x) => {
@@ -186,7 +196,7 @@ export function buildBlocking(
   solid: boolean[][],
   on: boolean,
   keepTopRows: number,
-  keepSolid: ((x: number, y: number) => boolean) | undefined,
+  keepSolid: KeepSolid,
   spawn: { x: number; y: number },
 ): BlockingResult {
   const raw = reasonGrid(solid, on, keepTopRows, keepSolid);

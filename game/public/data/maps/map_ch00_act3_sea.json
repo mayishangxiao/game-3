@@ -29,6 +29,16 @@
     "23": "#4E2F1A",
     "24": "#6B6489"
   },
+  "tile_styles": {
+    "9": "hull",
+    "10": "hull",
+    "11": "hull",
+    "12": "hull",
+    "13": "hull",
+    "14": "hull",
+    "15": "hull",
+    "16": "hull"
+  },
   "sky_rows": 4,
   "spawn": {
     "x": 5,

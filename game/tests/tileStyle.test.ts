@@ -19,6 +19,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   isWaterCell,
+  isBlockingCell,
   styleOfCell,
   styleOfTileId,
   tileStyleOfHex,
@@ -27,7 +28,7 @@ import {
 
 const ROOT = path.resolve(__dirname, '..');
 const MAP_DIR = path.join(ROOT, 'public', 'data', 'maps');
-const VALID: TileStyle[] = ['sea', 'sand', 'stone', 'wood', 'plain'];
+const VALID: TileStyle[] = ['sea', 'hull', 'sand', 'stone', 'wood', 'plain'];
 
 interface MapFile {
   id: string;
@@ -107,6 +108,18 @@ describe('tile_styles 覆盖（v3.22 起真的会读）', () => {
     expect(styleOfCell(lut, null, 0, 0)).toBeNull(); // 没有地面层
     expect(styleOfCell({ tile_colors: {} }, [[9]], 0, 0)).toBeNull(); // 没登记颜色
     expect(isWaterCell(lut, [[0]], 0, 0)).toBe(false);
+  });
+
+  it('hull（船舷）算实体边界、不算水：不可走谓词认它，水面谓词不认', () => {
+    const lut = { tile_colors: { '9': '#4E2F1A' }, tile_styles: { '9': 'hull' as TileStyle } };
+    const g = [[9]];
+    expect(styleOfCell(lut, g, 0, 0)).toBe('hull');
+    expect(isWaterCell(lut, g, 0, 0)).toBe(false); // 船体不是水：不触发水边提示 / 落水打捞
+    expect(isBlockingCell(lut, g, 0, 0)).toBe(true); // 但和海一样不能放开
+    const sea = { tile_colors: { '1': '#2A5A8A' } };
+    expect(isBlockingCell(sea, [[1]], 0, 0)).toBe(true);
+    const deck = { tile_colors: { '6': '#7A4F2A' } };
+    expect(isBlockingCell(deck, [[6]], 0, 0)).toBe(false); // 甲板照常可走
   });
 });
 

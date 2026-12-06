@@ -28,6 +28,8 @@ interface MapDef {
   width: number;
   height: number;
   tileset: string;
+  tile_colors?: Record<string, string>;
+  tile_styles?: Record<string, string>;
   sky_rows?: number;
   boss_anchor?: { x: number; y: number };
   spawn: { x: number; y: number };
@@ -445,5 +447,40 @@ describe('双舰交锋剧本（v2.6：致远撞吉野）', () => {
     expect(scene).toContain('playShipFinale(duel');
     expect(scene).toContain('announceDuelPhase(duel, 0)');
     expect(enemy).toContain('this.onPhaseChange?.(this, next)');
+  });
+});
+
+
+describe('船舷空气墙（v3.29：可走区必须贴着贴图甲板边界）', () => {
+  const groundData = map.layers.find((l) => l.name === 'ground')!.data;
+
+  it('舷墙瓦片 9..16 在数据里标 hull，且全是实心格', () => {
+    const styles = map.tile_styles ?? {};
+    for (const id of [9, 10, 11, 12, 13, 14, 15, 16]) {
+      expect(styles[String(id)], `舷墙瓦片 ${id} 没标 hull，会被边框内随便走放开`).toBe('hull');
+    }
+    // 甲板木瓦片不能误标：那会让玩家连甲板都走不了
+    for (const id of [6, 7, 8]) expect(styles[String(id)] ?? '').not.toBe('hull');
+  });
+
+  it('贴图是舷墙 / 海的格子，在碰撞层都是实心（没有可走的海面）', () => {
+    for (let y = 0; y < map.height; y++) {
+      for (let x = 0; x < map.width; x++) {
+        const tile = groundData[y][x];
+        const style = map.tile_styles?.[String(tile)];
+        if (style === 'hull' || ['1', '2', '3', '4', '5'].includes(String(tile))) {
+          expect(collision[y][x], `(${x},${y}) 贴图是船舷/海却可走`).toBe(1);
+        }
+      }
+    }
+  });
+
+  it('运行时阻挡用 blockingReasonOfCell：船舷与海分开上色，但仍一起挡人', () => {
+    const renderer = readFileSync(join(ROOT, 'src', 'gfx', 'MapRenderer.ts'), 'utf8');
+    expect(renderer).toContain('blockingReasonOfCell(this.def, this.groundData, gx, gy)');
+    expect(renderer).toContain('const isBlocking = (x: number, y: number) => this.blockingReasonAt(x, y);');
+    expect(renderer, 'F2 叠层要给船舷单独配色').toContain('hull: PALETTE.brownDark');
+    const styleSrc = readFileSync(join(ROOT, 'src', 'core', 'tileStyle.ts'), 'utf8');
+    expect(styleSrc).toContain("if (style === 'hull') return 'hull';");
   });
 });

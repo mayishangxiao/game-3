@@ -19,11 +19,24 @@
  * 「调一个颜色」变成「改 8 份表」，而且一旦抄错只是难看、不影响可玩性。
  */
 
-/** 地面材质：海 / 沙 / 石 / 木 / 素色（素色只加硬阴影） */
-export type TileStyle = 'sea' | 'sand' | 'stone' | 'wood' | 'plain';
+/** 地面材质：海 / 船舷 / 沙 / 石 / 木 / 素色（素色只加硬阴影） */
+export type TileStyle = 'sea' | 'hull' | 'sand' | 'stone' | 'wood' | 'plain';
+
+/**
+ * `hull`（船舷 / 舷墙，v3.29）：贴图上是**实体边界**的瓦片，和「海」一样不可走。
+ *
+ * 为什么单独加一档而不是把舷墙标成 `sea`：`sea` 还兼着「水边提示 / 掉海里 /
+ * 敌落水捞人」的语义（见 `MapRenderer.isSeaAtWorld`），舷墙是船体不是水，混进去会让
+ * 玩家贴着船舷走时冒出水花提示、敌人被击退到舷墙上触发落水打捞。这里只借用
+ * 「数据实心就别放开」这一条——`hull` 和 `sea` 都进 `isBlockingCell()`。
+ *
+ * 甲板图（map_ch00_act3_sea）的舷墙瓦片 9..16 用 `tile_styles` 显式标 hull：
+ * 它们的色号 `#4E2F1A` 按色阶会推成 plain，写不写覆盖只影响这一张图。
+ */
+export const HULL_STYLE: TileStyle = 'hull';
 
 /** 合法材质值 —— 数据里写成 `"seaa"` 这类错字时当没写，回落到色阶 */
-const STYLES: ReadonlySet<string> = new Set<string>(['sea', 'sand', 'stone', 'wood', 'plain']);
+const STYLES: ReadonlySet<string> = new Set<string>(['sea', 'hull', 'sand', 'stone', 'wood', 'plain']);
 
 /** 带材质表的地图数据（`MapDef` 是它的超集） */
 export interface TileStyleLut {
@@ -108,4 +121,39 @@ export function isWaterCell(
   gy: number,
 ): boolean {
   return styleOfCell(lut, data, gx, gy) === 'sea';
+}
+
+/**
+ * 这一格是不是「贴图上是实体边界、不该放开」——舷墙或海（v3.29）。
+ *
+ * `COLLISION_BORDER_ONLY` 的 `keepSolid` 只认这一条：数据实心 + 贴图是船舷/海
+ * 的格子继续挡人，其余内部实心格照旧放开。甲板的舷墙在贴图上是实打实的船帮，
+ * 放开后玩家能踩着船帮走进海面——「空气墙和贴图边界不合」就是这么来的。
+ *
+ * 和 `isWaterCell` 分开：水边提示、落水打捞、敌落水只认 `sea`，不能把船帮
+ * 当成水；只有「挡不挡人」这一件事同时认两者。
+ */
+export function isBlockingCell(
+  lut: TileStyleLut,
+  data: number[][] | null | undefined,
+  gx: number,
+  gy: number,
+): boolean {
+  return blockingReasonOfCell(lut, data, gx, gy) !== null;
+}
+
+/**
+ * 同 `isBlockingCell`，但直接给出原因档（`sea` → 'water'，`hull` → 'hull'）。
+ * `keepSolid` 用它让 F2 叠层把海与船帮分开上色；只判「挡不挡」时用上面那个布尔版。
+ */
+export function blockingReasonOfCell(
+  lut: TileStyleLut,
+  data: number[][] | null | undefined,
+  gx: number,
+  gy: number,
+): 'water' | 'hull' | null {
+  const style = styleOfCell(lut, data, gx, gy);
+  if (style === 'sea') return 'water';
+  if (style === 'hull') return 'hull';
+  return null;
 }

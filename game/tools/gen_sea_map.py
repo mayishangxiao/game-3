@@ -172,6 +172,9 @@ def build() -> dict:
         "height": ROWS,
         "tileset": "tp_sea",
         "tile_colors": TILE_COLORS,
+        # 舷墙 9..16 在贴图上是实体船帮，不能跟着「边框内随便走」放开（v3.29）。
+        # 标 hull 而不是 sea：水边提示 / 落水打捞只认 sea，船体不是水。
+        "tile_styles": {str(t): "hull" for t in range(9, 17)},
         "sky_rows": SKY_ROWS,
         "spawn": {"x": 5, "y": 9},
         # 敌舰：船体贴图 96×48、脚点在吃水线。锚点 (21,9) → 世界 (344,152)，

@@ -29,7 +29,7 @@ import {
   sealPockets,
 } from '../src/core/collisionMode';
 import { borderEdgeHints, type WalkEdge } from '../src/core/mapEdge';
-import { styleOfTileId, type TileStyle } from '../src/core/tileStyle';
+import { isBlockingCell, styleOfTileId, type TileStyle } from '../src/core/tileStyle';
 import { COLLISION_BORDER_ONLY } from '../src/core/constants';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -82,6 +82,20 @@ function solidGrid(def: MapDef): boolean[][] {
 function isSeaCell(def: MapDef, tile: number): boolean {
   return (
     styleOfTileId({ tile_colors: def.tile_colors ?? {}, tile_styles: def.tile_styles }, tile) === 'sea'
+  );
+}
+
+/**
+ * 「贴图上是实体边界、不可放开」——海或船舷（v3.29）。
+ * 运行时 MapRenderer 走 core/tileStyle.ts → isBlockingCell()，这里同源，
+ * 别再抄一份：否则「测试说能走、游戏说撞墙」。
+ */
+function isBlockingTileCell(def: MapDef, tile: number): boolean {
+  return isBlockingCell(
+    { tile_colors: def.tile_colors ?? {}, tile_styles: def.tile_styles },
+    [[tile]],
+    0,
+    0,
   );
 }
 
@@ -344,11 +358,13 @@ describe('渲染侧接线', () => {
     // v3.22 起连「原因网格」一起走这个装配点，别再自己 map 一遍。
     const call = src.slice(src.indexOf('buildBlocking('));
     const wired = call.slice(0, call.indexOf(');') + 2);
-    expect(wired, 'buildBlocking 没拿到水面谓词').toContain('isWater');
+    expect(wired, 'buildBlocking 没拿到不可走瓦片谓词（海 + 船舷）').toContain('isBlocking');
     expect(wired, 'buildBlocking 没拿到出生点（封孤格要用）').toContain('this.def.spawn');
-    // 水面判定要真的走 tile_styles + 色阶那条（isWaterAt），不是自己比颜色
+    // 不可走判定要真的走 core/tileStyle（blockingReasonOfCell），不是自己比颜色
+    expect(src).toContain('isBlockingTileAt(gx: number, gy: number): boolean {');
+    expect(src).toContain('blockingReasonOfCell(this.def, this.groundData, gx, gy)');
+    // 水边提示 / 落水打捞仍只认海，别把船舷当成水
     expect(src).toContain('isWaterAt(gx: number, gy: number): boolean {');
-    expect(src).toContain('styleOfCell(this.def, this.groundData, gx, gy)');
   });
 
   it('v3.22：原因网格与阻挡网格同源（F2 看到什么就该撞到什么）', () => {
@@ -371,9 +387,9 @@ describe('边框内随便走（v3.19 / v3.20 补水面）', () => {
     );
   };
   /** 水面不跟着放开（v3.20）：与渲染侧 `isSeaPixel` 同口径 */
-  const waterOf = (def: MapDef) => {
+  const blockingOf = (def: MapDef) => {
     const g = ground(def);
-    return (x: number, y: number) => isSeaCell(def, g[y][x]);
+    return (x: number, y: number) => isBlockingTileCell(def, g[y][x]);
   };
 
   it('纯几何：内部一格不留，边框原样照抄', () => {
@@ -420,7 +436,7 @@ describe('边框内随便走（v3.19 / v3.20 补水面）', () => {
 
   it('所有地图：有效阻挡只剩边框 + 水面，出生点在可走格上', () => {
     for (const def of allMaps()) {
-      const sea = waterOf(def);
+      const sea = blockingOf(def);
       const data = solidOf(def);
       const grid = borderOnlySolid(data, def.sky_rows ?? 0, sea);
       const inner: string[] = [];
@@ -434,11 +450,11 @@ describe('边框内随便走（v3.19 / v3.20 补水面）', () => {
           if (!sea(x, y)) dry.push(`${x},${y}`);
         }
       }
-      expect(dry, `${def.id} 内部还有 ${dry.length} 格非水面的阻挡`).toHaveLength(0);
+      expect(dry, `${def.id} 内部还有 ${dry.length} 格非海/船舷的阻挡`).toHaveLength(0);
       // 水面得真的留下（不然这轮改动等于没做）：逐格对着数据核一遍
       for (const cell of inner) {
         const [x, y] = cell.split(',').map(Number);
-        expect(data[y][x], `${def.id} 的 (${x},${y}) 是水却不是实心`).toBe(true);
+        expect(data[y][x], `${def.id} 的 (${x},${y}) 是海/船舷却不是实心`).toBe(true);
       }
       // 顶部远景带（`sky_rows`）不画地砖，清了角色会踩在天空/远海上 —— 必须照旧实心
       for (let y = 0; y < (def.sky_rows ?? 0); y++) {
@@ -577,7 +593,7 @@ describe('阻挡原因与孤格封口（v3.22）', () => {
         data,
         COLLISION_BORDER_ONLY,
         def.sky_rows ?? 0,
-        (x, y) => isSeaCell(def, g[y][x]),
+        (x, y) => isBlockingTileCell(def, g[y][x]),
         (def as MapDef & { spawn: { x: number; y: number } }).spawn,
       );
       const sp = (def as MapDef & { spawn: { x: number; y: number } }).spawn;
