@@ -110,6 +110,8 @@
 
 **实现**：`src/core/cannon.ts`（`planCannonShot` 掷炸膛、`cannonReady` 判冷却、`applyDynastyDelta` 管清王朝血条），由 `tests/cannon.test.ts` 锁死上面三个百分比。改数值要同时改 `config.json` 与那份测试。
 
+**v3.30 补充（洋务升级）**：上表 10% / 12% 是**升级前**的旧炮参数；存档完成 `nd_1865_jiangnan_manage`（江南制造总局）后，`core/cannon.ts → cannonMisfireEnabled()` 关掉炸膛，任何随机 roll 都正常开火，伤害分档不变。开关与提示文案（「由于洋务运动的影响，“炮”技能不再炸膛」）只有 `core/cannon.ts` 一个出口，`LevelScene.fireCannon()` 现算现用。
+
 ## 4.2 武器与时代解锁
 
 ### 4.2.1 两把武器

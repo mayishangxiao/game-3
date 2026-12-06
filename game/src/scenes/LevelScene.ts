@@ -6536,7 +6536,7 @@ export class LevelScene extends Phaser.Scene {
       );
     }
 
-    // 「炮」= 虎门重炮（老师要求的核心技能）：长冷却 + 小概率炸膛，伤害分档见 core/cannon.ts
+    // 「炮」= 虎门重炮（老师要求的核心技能）：长冷却 + 洋务升级前小概率炸膛，伤害分档见 core/cannon.ts
     // 只有战斗幕才有这门炮（甲方要求），别的场景键盘 P 也不该凭空开炮
     if (this.cannonCd > 0) this.cannonCd = Math.max(0, this.cannonCd - delta);
     if (controls.cannonPressed && this.mode === 'combat' && !this.dialogue?.isActive) {
