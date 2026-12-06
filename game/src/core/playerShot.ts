@@ -15,6 +15,12 @@
  * v3.32 起基础档改成**圆形小点**（甲方「洋务运动前改成圆形的小点的」），
  * 升级档仍是甲方截图里那种大弹体；伤害另给升级档固定 +5（`damageBonus`）。
  * 这里给倍率 / 固定加成 / 形态，尺寸与倍率乘在既有 `PLAYER_SHOT_FX` 与武器公式上。
+ *
+ * v3.33 **判据从「存档」改成「幕的位置」**：甲方在重打第一幕时看到仍是洋枪大弹，
+ * 报「你根本没换」。原因是旧判据只看 `nodes_done`，通关过洋务的玩家回长廊重打
+ * 1840 / 1851 那一幕，存档里当然还留着江南制造总局——于是「过去」也用上了洋枪。
+ * 现在按 `act.seq` 判：第三幕（洋务运动）之前一律圆点，只有走到第三幕且造完
+ * 江南制造总局才升级；第四、五幕史实已过洋务，恒为升级档。
  */
 
 export type ShotTier = 'base' | 'strong';
@@ -54,10 +60,38 @@ export function hasShotUpgrade(nodesDone: readonly string[] | undefined | null):
   return Array.isArray(nodesDone) ? nodesDone.includes(SHOT_UNLOCK_NODE) : false;
 }
 
-export function shotTierOf(nodesDone: readonly string[] | undefined | null): ShotTier {
+/**
+ * 洋务运动在第几幕（`ch00_act3`，`seq: 3`，`year_label: '1861'`）。
+ *
+ * 这是「洋务前 / 洋务后」的时间轴真值：比它早的幕一律小圆点，晚于它的幕一律大弹。
+ * 改幕序时这个常量要跟着改，`tests/playerShot.test.ts` 会核对真实幕数据里
+ * `seq === SHOT_UPGRADE_ACT_SEQ` 的那一幕名字确实叫「洋务运动」。
+ */
+export const SHOT_UPGRADE_ACT_SEQ = 3;
+
+/**
+ * 档位判定（v3.33）：**先看幕，再看存档**。
+ *
+ * - `actSeq` 为空（副本没有幕序）：退回存档判据，副本按「装备已列装」算，不倒退；
+ * - 早于洋务那一幕（第一、二幕）：无论存档多豪华都是基础档 —— 那时候还没有洋枪；
+ * - 正是洋务那一幕：造完江南制造总局才升级（节点没完成就还是旧炮）；
+ * - 晚于洋务那一幕（第四、五幕）：史实已过洋务，恒为升级档。
+ */
+export function shotTierOf(
+  actSeq: number | null | undefined,
+  nodesDone: readonly string[] | undefined | null,
+): ShotTier {
+  if (actSeq == null || !Number.isFinite(actSeq)) {
+    return hasShotUpgrade(nodesDone) ? 'strong' : 'base';
+  }
+  if (actSeq < SHOT_UPGRADE_ACT_SEQ) return 'base';
+  if (actSeq > SHOT_UPGRADE_ACT_SEQ) return 'strong';
   return hasShotUpgrade(nodesDone) ? 'strong' : 'base';
 }
 
-export function shotTuningFor(nodesDone: readonly string[] | undefined | null): ShotTuning {
-  return SHOT_TIERS[shotTierOf(nodesDone)];
+export function shotTuningFor(
+  actSeq: number | null | undefined,
+  nodesDone: readonly string[] | undefined | null,
+): ShotTuning {
+  return SHOT_TIERS[shotTierOf(actSeq, nodesDone)];
 }

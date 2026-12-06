@@ -4847,20 +4847,29 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /**
-   * 弹幕档位（v3.25）。唯一判据是存档里有没有完成洋务升级
-   * （`core/playerShot.ts → SHOT_UNLOCK_NODE`，江南制造总局经营节点）。
-   * 每次出手现算，不缓存：玩家在第三幕造完枪炮，下一场海战立刻是升级档。
+   * 弹幕档位（v3.25，v3.33 改判据）。
+   *
+   * 判据是**幕的位置优先**（`core/playerShot.ts → shotTierOf`）：
+   * - 第一、二幕：无论存档多豪华都是圆点小弹 —— 那时候还没有洋枪；
+   * - 第三幕（洋务运动）：造完江南制造总局经营节点才升级；
+   * - 第四、五幕：史实已过洋务，恒为升级档。
+   * 副本没有幕序（`this.dungeon` 不为空，`this.act` 可能是上一次的残留值），
+   * 传 `null` 退回存档判据，避免拿错幕序。
+   * 每次出手现算，不缓存：第三幕刚造完枪炮，紧接着的甲午海战立刻是升级档。
    */
   private shotLook() {
-    return shotTuningFor(this.save?.progress?.nodes_done);
+    return shotTuningFor(
+      this.dungeon ? null : this.act?.seq,
+      this.save?.progress?.nodes_done,
+    );
   }
 
   private playerAttack(power = 1): void {
     const w = this.player.weapon;
     const ranged = w.range > MELEE_RANGE_MAX;
-    // 弹幕档位（v3.25）：未完成洋务升级 = 基础档（弹体更小、伤害更低）；
-    // 完成江南制造总局经营后切到「现有参数」的升级档。每次出手都现算，
-    // 这样玩家在第三幕刚造完枪炮、紧接着的甲午海战就已经是升级档。
+    // 弹幕档位（v3.25/v3.33）：幕的位置优先 —— 洋务之前的幕一律圆点小弹，
+    // 第三幕造完江南制造总局、或走到第四/五幕，才是「现有参数」的升级大弹。
+    // 每次出手都现算，这样玩家在第三幕刚造完枪炮、紧接着的甲午海战就已经是升级档。
     const shot = this.shotLook();
 
     // 先瞄准再出手：命中方向用「到敌人的精确角度」，四方向朝向只负责画面
