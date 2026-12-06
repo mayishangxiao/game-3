@@ -446,8 +446,14 @@ export const ART = {
   bgStripJiawu: `${ART_ROOT}/bg/bg_strip_jiawu.png`,
   /** 地面残破贴花目录前缀（scar_00.png…scar_11.png，逐个按 0.5 缩放进地面纹理） */
   scars: `${ART_ROOT}/scars/`,
-  /** 甲方给的炮火特效（金闪 → 爆开 → 火球 → 烟散）逐帧目录前缀，见 `FX_TEX` */
+  /** 甲方给的炮火特效（金闪 → 爆开 → 火球 → 烟散）逐帧目录前缀，见 `FX_SETS` */
   fxCannonBlast: `${ART_ROOT}/fx/cannon_blast/`,
+  /** 从炮火前段派生的暖白金闪光，命中反馈用（tools/gen_fx_variants.py） */
+  fxHitFlash: `${ART_ROOT}/fx/hit_flash/`,
+  /** 从炮火后段派生的灰紫烟散，敌人倒下时用 */
+  fxDeathSmoke: `${ART_ROOT}/fx/death_smoke/`,
+  /** 从炮火中段派生的深红金爆裂，Boss / 舰船沉没时用 */
+  fxBossBlast: `${ART_ROOT}/fx/boss_blast/`,
   /** 甲方给的围观百姓小图目录（door_0.png …），每种 6×13 像素、放大 3 倍显示，见 `CROWD_TEX` */
   crowd: `${ART_ROOT}/crowd/`,
   /** Sunny Land 场景道具目录（CC0 / Pixel Frog），文件名见 `SUNNY_PROPS` */
@@ -568,24 +574,68 @@ export const CROWD_TEX = {
 export const CROWD_SCALE = 3;
 
 /**
- * 炮火特效帧：`public/art/fx/cannon_blast/fx_00.png … fx_47.png`（每帧 96×96）。
+ * 逐帧特效的唯一真值（`gfx/Depth.ts` 的 fx 层：压在人身上、浮在地面上）。
  *
- * 来源是甲方的一段 GIF（57 帧 / 40ms 一帧），用 `tools/import_fx.py` 拆出来：
- * 统一缩放 0.478 倍 + 逐帧把不透明包围盒居中。别手工往这个目录塞帧，
- * 帧数一变就要同步这里和 `FX_FRAME_MS`（`tests/art.test.ts` 会逐个查文件存在）。
+ * `cannon_blast` 是甲方那段 GIF 用 `tools/import_fx.py` 拆出来的原始 48 帧；
+ * 另外三组由 `tools/gen_fx_variants.py` 从这 48 帧按时间段换色派生，风格与爆心
+ * 完全一致，不会再出现「只有炮有动画」的割裂感。新增一组必须同时给：
+ * 纹理 key、目录路径、帧数、每帧时长、单帧边长——`tests/art.test.ts` 会逐帧查文件。
  */
+export interface FxFramesSpec {
+  key: string;
+  path: string;
+  frames: number;
+  frameMs: number;
+  size: number;
+}
+
+export const FX_SETS = {
+  /** 军舰舰炮：完整 48 帧，45ms/帧 ≈ 2.2 秒 */
+  cannon: {
+    key: 'fx_cannon_blast',
+    path: ART.fxCannonBlast,
+    frames: 48,
+    frameMs: 45,
+    size: 96,
+  },
+  /** 命中闪光：前段 16 帧，28ms/帧 ≈ 0.45 秒，快到不拖连击 */
+  hitFlash: {
+    key: 'fx_hit_flash',
+    path: ART.fxHitFlash,
+    frames: 16,
+    frameMs: 28,
+    size: 48,
+  },
+  /** 倒下烟散：后段 24 帧，42ms/帧 ≈ 1 秒，慢到能看清「人没了」 */
+  deathSmoke: {
+    key: 'fx_death_smoke',
+    path: ART.fxDeathSmoke,
+    frames: 24,
+    frameMs: 42,
+    size: 72,
+  },
+  /** Boss / 舰船爆裂：中段 32 帧，50ms/帧 ≈ 1.6 秒，压住沉没过程 */
+  bossBlast: {
+    key: 'fx_boss_blast',
+    path: ART.fxBossBlast,
+    frames: 32,
+    frameMs: 50,
+    size: 96,
+  },
+} as const satisfies Record<string, FxFramesSpec>;
+
+export type FxSetName = keyof typeof FX_SETS;
+
+/** 旧调用点保留：都从 FX_SETS.cannon 推导，别再写第二份 48 */
 export const FX_TEX = {
-  cannonBlast: 'fx_cannon_blast',
+  cannonBlast: FX_SETS.cannon.key,
+  hitFlash: FX_SETS.hitFlash.key,
+  deathSmoke: FX_SETS.deathSmoke.key,
+  bossBlast: FX_SETS.bossBlast.key,
 } as const;
-
-/** 炮火特效共几帧（与 `FX_DIR` 里的文件数一致） */
-export const FX_CANNON_FRAMES = 48;
-
-/** 每帧显示时长：源 GIF 是 40ms，游戏里放慢到 45ms —— 爆炸全流程约 2.2 秒，足够看清又不拖节奏 */
-export const FX_FRAME_MS = 45;
-
-/** 爆炸特效绘制时的深度（`gfx/Depth.ts` 的 fx 层：压在人身上、浮在地面上） */
-export const FX_TEX_SIZE = 96;
+export const FX_CANNON_FRAMES = FX_SETS.cannon.frames;
+export const FX_FRAME_MS = FX_SETS.cannon.frameMs;
+export const FX_TEX_SIZE = FX_SETS.cannon.size;
 
 /** 背景贴图的纹理 key（Backdrop 优先用它们，缺图自动退回程序化绘制） */
 export const BG_TEX = {

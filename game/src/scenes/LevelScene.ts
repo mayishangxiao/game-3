@@ -8,7 +8,7 @@
  */
 
 import Phaser from 'phaser';
-import { ART, BG_TEX, CHAR_H, CROWD_SCALE, CROWD_TEX, DEPTH, entityDepth, FIELD_H, FX_CANNON_FRAMES, FX_FRAME_MS, FX_TEX, HUMEN_POOL, LQ_SHEET_TEX, MELEE_RANGE_MAX, NPC_ART, NPC_FOOT_OFFSET_Y, PALETTE, PLAYER_SHOT_FX, qualityStyleOf, PART_ART, PART_ART_ROOT, partKey, RENDER_SCALE, SCAR_TEX, SEA_SHEET_TEX, SEA_TILESET_ID, SHIP_TEX, SUNNY_GROUND_PROPS, SUNNY_PROPS, sunnyPropKey, TEX_CRATE, TILE, TP_SHEET_TEX, TP_TILESET_ID, UNIT_ART, VIEW_H, VIEW_W, YOSHINO_TEX, ZHIYUAN_TEX, type SunnyProp } from '../core/constants';
+import { ART, BG_TEX, CHAR_H, CROWD_SCALE, CROWD_TEX, DEPTH, entityDepth, FIELD_H, FX_SETS, HUMEN_POOL, LQ_SHEET_TEX, MELEE_RANGE_MAX, NPC_ART, NPC_FOOT_OFFSET_Y, PALETTE, PLAYER_SHOT_FX, qualityStyleOf, PART_ART, PART_ART_ROOT, partKey, RENDER_SCALE, SCAR_TEX, SEA_SHEET_TEX, SEA_TILESET_ID, SHIP_TEX, SUNNY_GROUND_PROPS, SUNNY_PROPS, sunnyPropKey, TEX_CRATE, TILE, TP_SHEET_TEX, TP_TILESET_ID, UNIT_ART, VIEW_H, VIEW_W, YOSHINO_TEX, ZHIYUAN_TEX, type FxFramesSpec, type SunnyProp } from '../core/constants';
 import { dataLoader, type ChapterBundle } from '../core/DataLoader';
 import { HUMEN_DECOR_ID } from '../core/humenDecor';
 import { startOpiumSmoke } from '../gfx/opiumSmoke';
@@ -673,13 +673,15 @@ export class LevelScene extends Phaser.Scene {
       const key = sunnyPropKey(name);
       if (!this.textures.exists(key)) this.load.image(key, `${ART.sunnyProps}${SUNNY_PROPS[name].file}`);
     }
-    // 甲方给的炮火特效：48 帧 × 96×96（tools/import_fx.py 从 GIF 拆出）。
-    // 只在「带炮的关卡」才有用，但那类关卡一进入就要开火，所以还是放 preload。
-    // 缺图时 `playCannonBlast` 会退回原来的程序化冲击波，不会白屏。
-    for (let i = 0; i < FX_CANNON_FRAMES; i++) {
-      const key = `${FX_TEX.cannonBlast}_${i}`;
-      if (!this.textures.exists(key)) {
-        this.load.image(key, `${ART.fxCannonBlast}fx_${String(i).padStart(2, '0')}.png`);
+    // 甲方给的炮火帧 + 从它派生的命中闪光 / 倒下烟散 / Boss 爆裂。
+    // 全部走 FX_SETS：加一组特效只改 constants，不在场景里散落帧数和路径。
+    // 缺图时 playFxFrames 直接返回，原有程序化火花 / 冲击波兜底，不会白屏。
+    for (const set of Object.values(FX_SETS)) {
+      for (let i = 0; i < set.frames; i++) {
+        const key = `${set.key}_${i}`;
+        if (!this.textures.exists(key)) {
+          this.load.image(key, `${set.path}fx_${String(i).padStart(2, '0')}.png`);
+        }
       }
     }
   }
@@ -5166,15 +5168,20 @@ export class LevelScene extends Phaser.Scene {
     // 手上就能分出「这个砍得动」和「这个砍不动」。
     const p = presenceOf(e.def.tier);
     audio.hit(p.weight);
+    const hitY = e.y - (e.def.body === 'ship' ? 20 : 10);
     spawnHitSpark(
       this,
       e.x,
-      e.y - (e.def.body === 'ship' ? 20 : 10),
+      hitY,
       p.weight === 'heavy' ? PALETTE.star : PALETTE.redBright,
       p.sparkN,
       p.sparkScale,
       p.sparkMs,
     );
+    // 硬目标 / 暴击才叠一层 16 帧闪光：杂鱼连击仍只走小火花，不把像素画风糊掉
+    if (p.weight === 'heavy' || res.crit) {
+      this.playFxFrames(e.x, hitY, FX_SETS.hitFlash, res.crit ? 0.9 : 0.7);
+    }
     // 顿帧取最大值而不是累加：连击时不会越砍越卡
     if (p.hitStopMs > 0) this.hitStopMs = Math.max(this.hitStopMs, p.hitStopMs);
     if (p.shakeMs > 0) this.playHitShake(e.def.tier, p.shakeMs, p.shakeAmp);
@@ -5209,6 +5216,15 @@ export class LevelScene extends Phaser.Scene {
   private onEnemyDeath(e: Enemy): void {
     this.grantKillExp(e);
     this.rollDrop(e);
+    // 倒下时补一层同风格帧动画：普通敌人是灰紫烟散，Boss / 舰船是深红金爆裂。
+    // 这是唯一新增的视觉层，不改任何死亡结算、尸体清理与掉落时序。
+    const isBoss = e.def.tier === 'boss';
+    this.playFxFrames(
+      e.x,
+      e.y - (e.def.body === 'ship' ? 16 : 8),
+      isBoss ? FX_SETS.bossBlast : FX_SETS.deathSmoke,
+      isBoss ? 1.25 : e.def.tier === 'elite' ? 0.9 : 0.7,
+    );
     // 指挥官被打死 → 周围友军的加成立刻消失（先打指挥官有回报）
     this.applyAuras();
     this.scheduleCorpseCleanup(e);
@@ -5413,32 +5429,38 @@ export class LevelScene extends Phaser.Scene {
    *
    * 用一张 Image 每帧 `setTexture` 推进，而不是建 48 个对象或做 sprite sheet：
    * 一个精灵就够，帧图已经是拆好的 PNG，省掉打包步骤（改图只要重跑 `tools/import_fx.py`）。
-   * 计时用 `scene.time.addEvent`，帧率与 `FX_FRAME_MS` 对齐；场景关闭时事件随场景一起销毁。
+   * 计时用 `scene.time.addEvent`，帧率与 `FX_SETS.cannon.frameMs` 对齐；场景关闭时事件随场景一起销毁。
    * 缺图（首帧不存在）时直接返回，让 `salvoImpact` 的程序化冲击波兜底。
    */
   private playCannonBlastFx(x: number, y: number, self: boolean): void {
-    const first = `${FX_TEX.cannonBlast}_0`;
+    // 炸膛是"自己脚下炸"，画小一圈，免得盖住整块战场；其余战斗参数不变。
+    this.playFxFrames(x, y, FX_SETS.cannon, self ? 0.62 : 1);
+  }
+
+  /**
+   * 通用逐帧特效播放器：一组 PNG 用一张 Image 顺序 setTexture 播完。
+   *
+   * 帧数 / 帧间隔 / 纹理 key 全部来自 `FX_SETS`，场景只传位置与缩放；
+   * 缺首帧就静默返回，让调用方的程序化火花 / 冲击波兜底。计时事件随场景销毁。
+   */
+  private playFxFrames(x: number, y: number, set: FxFramesSpec, scale = 1): void {
+    const first = `${set.key}_0`;
     if (!this.textures.exists(first)) return;
     const fx = markPixel(
-      this.add
-        .image(x, y, first)
-        .setOrigin(0.5, 0.5)
-        .setDepth(DEPTH.fx)
-        // 炸膛是"自己脚下炸"，画小一圈，免得盖住整块战场
-        .setScale(self ? 0.62 : 1),
+      this.add.image(x, y, first).setOrigin(0.5, 0.5).setDepth(DEPTH.fx).setScale(scale),
     );
     let frame = 0;
     const timer = this.time.addEvent({
-      delay: FX_FRAME_MS,
-      repeat: FX_CANNON_FRAMES - 1,
+      delay: set.frameMs,
+      repeat: set.frames - 1,
       callback: () => {
         frame += 1;
-        if (frame >= FX_CANNON_FRAMES) {
+        if (frame >= set.frames) {
           timer.remove();
           fx.destroy();
           return;
         }
-        fx.setTexture(`${FX_TEX.cannonBlast}_${frame}`);
+        fx.setTexture(`${set.key}_${frame}`);
       },
     });
   }
@@ -6104,6 +6126,9 @@ export class LevelScene extends Phaser.Scene {
               rp.sparkMs,
             );
             spawnImpactBurst(this, e.x, hitY, PALETTE.star);
+            if (res.crit || rp.weight === 'heavy') {
+              this.playFxFrames(e.x, hitY, FX_SETS.hitFlash, res.crit ? 0.85 : 0.65);
+            }
             const now = this.time.now;
             if (now >= this.shotImpactShakeAt) {
               this.shotImpactShakeAt = now + fx.shakeCoalesceMs;

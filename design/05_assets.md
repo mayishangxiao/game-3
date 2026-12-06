@@ -106,6 +106,9 @@
 | --- | --- | --- | --- |
 | `props/sunny_*.png`（13 件） | Sunny Land / Pixel Frog | CC0 1.0 | 导入脚本 `tools/import_sunny_props.py`，账本 `art_ref/art_credits.json` |
 | `fx/cannon_blast/`（48 帧） | 甲方提供的 GIF | 甲方提供 | `tools/import_fx.py` 拆帧：统一 0.478 倍缩放 + 逐帧包围盒居中 |
+| `fx/hit_flash/`（16 帧） | 从上面 48 帧的前段派生 | 项目所有 | `tools/gen_fx_variants.py` 换色：暖白金，48×48，28 ms/帧 |
+| `fx/death_smoke/`（24 帧） | 从上面 48 帧的后段派生 | 项目所有 | `tools/gen_fx_variants.py` 换色：灰紫烟散，72×72，42 ms/帧 |
+| `fx/boss_blast/`（32 帧） | 从上面 48 帧的中段派生 | 项目所有 | `tools/gen_fx_variants.py` 换色：深红金，96×96，50 ms/帧 |
 | `crowd/door_*.png`（5 个） | 甲方提供的条带 | 甲方提供 | `tools/import_crowd.py` 按像素网格还原回 6×12 |
 | `bg/bg_sea_red.png`、`bg_strip_*`（不含 `tianjing_fall`） | 甲方提供的全景 | 甲方提供 | 用 `tools/gen_strips.py` 裁远景条并对齐海平线 |
 | `bg/bg_strip_tianjing_fall.png` | AI 生成的「1864 天京城破之夜」战争夜景，源图 `tools/_art_in/tianjing_fall_src.png` | 项目所有 | `tools/gen_tianjing_fall_bg.py` 像素化、锁 24 色盘、压暗顶部 HUD 区；v1.4 重做清晰度（保边采样 / 局部对比增强 / 分档量化 / 1px 硬边轮廓），可见区亮度维持原值；**仅** `map_ch00_tp_battlefield` 使用；`bg_strip_dusk.png` 原样保留为默认分支与缺图回退 |
@@ -152,6 +155,9 @@
 | 特效 | 实现方式 | 状态 |
 | --- | --- | --- |
 | 炮火爆炸 | `fx/cannon_blast/` 48 帧，96×96，45 ms/帧 | ✅ |
+| 命中闪光 | `fx/hit_flash/` 16 帧，48×48，28 ms/帧；硬目标 / 暴击才叠 | ✅ |
+| 倒下烟散 | `fx/death_smoke/` 24 帧，72×72，42 ms/帧；普通敌人死亡 | ✅ |
+| Boss / 舰船爆裂 | `fx/boss_blast/` 32 帧，96×96，50 ms/帧 | ✅ |
 | 地面残破 | `scars/` 12 张贴花，0.5 倍铺地 | ✅ |
 | 围观人群 | `crowd/` 5 个小人，18×36 显示 | ✅ |
 | 命中闪白 / 击退 / 震屏 / 碎屑 / 飘字 | 程序绘制（参数见 4.1.4） | ✅ |

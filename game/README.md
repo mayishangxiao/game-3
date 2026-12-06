@@ -222,7 +222,7 @@ HUD 里所有中文都搬到了 `#dom-ui`（DOM 层），而 **DOM 不吃 Phaser
 
 验证脚本：`node tools/_cdp/domstale.mjs "<msedge.exe>" <url> <out>` —— 走 Hub→Level→Hub→Level 四跳，逐跳把 `#dom-ui` 的子元素列出来（第二跳之后是关键，隐式钩子的坑只在第二次离开时暴露）。本地与线上四跳均干净、`errors: []`；`touch.mjs` 7/7、`salvo.mjs` ALL PASS。右上两枚按钮的专项是 `node tools/_cdp/top-buttons-label.mjs "<msedge.exe>" [staticDir] <out>`（45 项断言，含缩放对齐、暂停/背包往返、场景停建与 DOM 清理）。
 
-### 单元测试锁定了什么（48 个文件 / 828 条）
+### 单元测试锁定了什么（49 个文件 / 833 条）
 
 | 文件 | 数量 | 锁定内容 |
 | --- | --- | --- |
@@ -251,7 +251,8 @@ HUD 里所有中文都搬到了 `#dom-ui`（DOM 层），而 **DOM 不吃 Phaser
 | `graph.test.ts` | 34 | 边键对称/去重、自指与悬空边被丢弃、非法连线的五种返回值、**空图不算完成**、连通分量，以及真实数据无自指无孤岛 |
 | `data.test.ts` | 47 | 引用完整性（节点/事件/知识卡/敌人/对话/地图/副本/装备）、Boss 阶段区间、对话字数、**地图可达性 BFS**、副本权重和为 100、副本地图有右侧敌人出生点、`weapon_ref` 全部指向真实武器、**「闪」键不压 HUD / 不出画布 / 不与「攻」「炮」抢点击** |
 | `docs.test.ts` | 11 | **文档对齐**：每个源文件/数据文件/测试/脚本都写在对应目录的 README 里，README 的相对链接都能解析 |
-| `art.test.ts` | 18 | 美术资源路径与像素尺寸（只读 PNG 头）、Boss 舰 6 帧、立绘登记表、布景表与地图数据一致 |
+| `art.test.ts` | 22 | 美术资源路径与像素尺寸（只读 PNG 头）、Boss 舰 6 帧、立绘登记表、布景表与地图数据一致；v3.31 追加 `FX_SETS` 四组逐帧特效的文件 / 尺寸 / 序号校验 |
+| `fxVariants.test.ts` | 4 | v3.31 三组派生特效：帧数 / 帧间隔 / key 互不相同、preload 只遍历 `FX_SETS`、通用播放器按 set 推进、命中闪光 / 倒下烟散 / Boss 爆裂的接线源码锁 |
 | `cannon.test.ts` | 25 | 炮的伤害分档（小兵秒杀 / 精英不秒 / Boss 只掉 3%）、炸膛概率与自伤、清王朝血条夹在 0..100；v1.7.1 新增 6 条开炮显示名：只有虎门炮台守卫战叫「虎门重炮」，天京与全部副本一律「重炮」，且枚举真实幕/节点/副本数据兜底；v3.30 新增 4 条洋务升级后关闭炸膛的判据 / 文案 / 场景源码锁 |
 | `defeat.test.ts` | 9 | 战败演出的七拍时间轴：留白在最前且 ≥300ms、大字不早于音效、总时长 4—12 秒 |
 | `orientation.test.ts` | 12 | 竖屏判定、`planOrientation` 三分支、CSS 旋转兜底的坐标反算不镜像 |
@@ -385,7 +386,8 @@ AI 美术交付包里的三样已经进游戏，其余（单位帧、瓦片）�
 - **拆帧**：`tools/import_fx.py` 输出 `public/art/fx/cannon_blast/fx_00..47.png`（96×96，48 帧）。做法是**所有帧按同一系数缩放再逐帧居中**——源动画的爆心在画布上从 x=70 漂到 x=132，按固定爆心开窗裁切会把前段刚喷出的火舌裁掉（试过，火舌少一半）。
 - **播放**：`LevelScene.playCannonBlastFx()` 用一张 Image 每 `FX_FRAME_MS = 45` 毫秒换一次纹理，全程约 2.2 秒；炸膛（自己脚下炸）缩放 0.62 倍。特效叠在原来的程序化冲击波 + 硝烟之上，两者同时出现。
 - **缺图兜底**：首帧纹理不存在时直接返回，`cannonBlast()` 的冲击波照常播，不会白屏。`tests/art.test.ts` 会核对「48 个文件都在、都是 96×96、目录文件数等于 `FX_CANNON_FRAMES`」。
-- 换特效：把新 GIF 丢给 `import_fx.py` 重跑（`--size` 调大小、`--every` 抽帧），再改 `FX_CANNON_FRAMES` / `FX_FRAME_MS`。
+- 换特效：把新 GIF 丢给 `import_fx.py` 重跑（`--size` 调大小、`--every` 抽帧），再改 `FX_SETS.cannon`。
+- **v3.31 同风格派生**：不再「只有炮有动画」。`tools/gen_fx_variants.py` 从这 48 帧按时间段换色，产出 `hit_flash/`（16 帧 48×48，暖白金，硬目标 / 暴击命中）、`death_smoke/`（24 帧 72×72，灰紫，普通敌人倒下）、`boss_blast/`（32 帧 96×96，深红金，Boss / 舰船沉没）。四组统一由 `core/constants.ts → FX_SETS` 管帧数 / 时长 / 路径，`LevelScene.playFxFrames()` 是唯一播放器；改帧数只改 `FX_SETS` 与生成器表，别在场景里写第二份。
 
 - **目标文字与暂停**：这一场的任务目标从屏幕正中下方挪到左上角「事件条」下面（`objectiveText.y` 跟着战役条高度走）；右上角新增「暂停」，暂停会真冻结关卡（`scene.pause("Level")`），面板里可「继续」或「返回主菜单」。
 
