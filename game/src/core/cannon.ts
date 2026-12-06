@@ -5,11 +5,12 @@
  * - 打普通英兵一发秒杀 → 显示岸炮对小兵的有效性
  * - 打精英郭富准将高伤但不秒杀 → 精英要有「挨一炮还站着」的存在感
  * - 打 BOSS 英军舰船伤害极低 → 木船岸炮对蒸汽铁壳舰，优势不在我们这边
- * - 长冷却 + 小概率炸膛自伤 → 不能无脑按
+ * - 长冷却 + 小概率炸膛自伤 → 不能无脑按；江南制造总局完成后（洋务升级）炮改良品，炸膛关闭
  * - 我方炮弹不抵消敌方炮弹：本模块只做伤害结算，从不碰敌弹，
  *   所以「炮弹对撞」这种破坏史实观感的设定在代码层面就不存在（tests/cannon.test.ts 有断言）
  */
 
+import { hasShotUpgrade } from './playerShot';
 import type { CannonParams, EnemyTier } from './types';
 
 /** 清王朝血条上限（老师要求的第一段历史总线） */
@@ -43,6 +44,19 @@ export function cooldownSeconds(leftMs: number): number {
   return Math.max(0, Math.ceil(leftMs / 1000));
 }
 
+/** 洋务升级后开炮的提示文案（甲方指定，一字不改） */
+export const YANGWU_CANNON_TOAST = '由于洋务运动的影响，“炮”技能不再炸膛';
+
+/**
+ * 这发炮还会不会炸膛。
+ *
+ * 和弹幕升级共用同一个解锁点 `SHOT_UNLOCK_NODE`（江南制造总局经营完成）：
+ * 完成洋务升级后列装的是仿制洋炮，炸膛概率恒为 0；重玩早期幕也不会「退回旧炮」。
+ */
+export function cannonMisfireEnabled(nodesDone: readonly string[] | undefined | null): boolean {
+  return !hasShotUpgrade(nodesDone);
+}
+
 function damageFor(t: CannonTarget, p: CannonParams): CannonHit {
   if ((p.kill_tiers as EnemyTier[]).includes(t.tier)) {
     return { id: t.id, damage: Math.max(1, t.hp), lethal: true };
@@ -63,14 +77,18 @@ function damageFor(t: CannonTarget, p: CannonParams): CannonHit {
  * @param p 技能参数
  * @param playerMaxHp 炸膛时按玩家的最大生命值扣
  * @param roll01 0–1 的随机数（炸膛判定）；测试里可以固定
+ * @param allowMisfire 是否还可能炸膛；洋务升级后场景传 false，任何 roll 都正常开火
  */
 export function planCannonShot(
   targets: CannonTarget[],
   p: CannonParams,
   playerMaxHp: number,
   roll01: number,
+  allowMisfire = true,
 ): CannonResult {
-  const misfireChance = Math.max(0, Math.min(100, p.misfire_chance_pct)) / 100;
+  const misfireChance = allowMisfire
+    ? Math.max(0, Math.min(100, p.misfire_chance_pct)) / 100
+    : 0;
   if (roll01 < misfireChance) {
     const selfDamage = Math.max(1, Math.round((playerMaxHp * p.misfire_self_pct) / 100));
     return { kind: 'misfire', selfDamage };

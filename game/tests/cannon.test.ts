@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import {
   CANNON_NAME_GENERIC,
   DYNASTY_MAX,
+  YANGWU_CANNON_TOAST,
   applyDynastyDelta,
   cannonDisplayName,
+  cannonMisfireEnabled,
   cannonReady,
   cooldownSeconds,
   planCannonShot,
@@ -106,6 +108,50 @@ describe('虎门重炮：炸膛', () => {
     const r = planCannonShot([], { ...P, misfire_self_pct: 0 }, 100, 0);
     if (r.kind !== 'misfire') throw new Error('应该炸膛');
     expect(r.selfDamage).toBe(1);
+  });
+});
+
+/* ==================== 洋务升级后「炮」技能不再炸膛 ==================== */
+
+describe('洋务升级后的重炮', () => {
+  const UPGRADED = ['nd_1865_jiangnan_manage'];
+
+  it('只有完成江南制造总局才关闭炸膛，缺字段 / 相似 id 一律保留原判据', () => {
+    expect(cannonMisfireEnabled(undefined)).toBe(true);
+    expect(cannonMisfireEnabled(null)).toBe(true);
+    expect(cannonMisfireEnabled([])).toBe(true);
+    expect(cannonMisfireEnabled(['nd_1865_jiangnan'])).toBe(true);
+    expect(cannonMisfireEnabled(UPGRADED)).toBe(false);
+    expect(cannonMisfireEnabled(['nd_1841_humen_battle', ...UPGRADED])).toBe(false);
+  });
+
+  it('关闭炸膛后任何 roll 都正常开火，伤害分档与原来逐字节一致', () => {
+    const before = planCannonShot([mob, elite, boss], P, 100, 0.99);
+    for (const roll of [0, 0.05, 0.0999, 0.1, 0.5, 1]) {
+      expect(planCannonShot([mob, elite, boss], P, 100, roll, false)).toEqual(before);
+    }
+    expect(before.kind).toBe('fire');
+  });
+
+  it('提示文案就是甲方指定的那一句，不多字也不改标点', () => {
+    expect(YANGWU_CANNON_TOAST).toBe('由于洋务运动的影响，“炮”技能不再炸膛');
+    expect(YANGWU_CANNON_TOAST).not.toContain('炸膛！自己掉了');
+  });
+
+  it('场景唯一入口：开炮现算洋务判据，并把这句提示直接发出去', () => {
+    const scene = readFileSync(join(process.cwd(), 'src/scenes/LevelScene.ts'), 'utf8');
+    const start = scene.indexOf('  private fireCannon(): void {');
+    const end = scene.indexOf('  private cannonBlast(', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const body = scene.slice(start, end);
+    expect(body).toContain('cannonMisfireEnabled(this.save?.progress?.nodes_done)');
+    expect(body).toContain(
+      'planCannonShot(targets, p, this.player.maxHp, Math.random(), misfireEnabled)',
+    );
+    expect(body).toContain('emitToast(misfireEnabled ? `${displayName}！` : YANGWU_CANNON_TOAST');
+    // 别在场景里另写一句「洋务后不炸膛」，文案只有一个出口
+    expect(body).not.toContain('洋务运动的影响');
   });
 });
 

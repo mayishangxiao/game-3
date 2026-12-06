@@ -142,7 +142,9 @@ import { eraSkinOf, localizeEraText } from '../core/eraText';
 import { addKnowledge, addToBag, markNodeDone, unlockWeapon } from '../core/SaveManager';
 import {
   DYNASTY_MAX,
+  YANGWU_CANNON_TOAST,
   cannonDisplayName,
+  cannonMisfireEnabled,
   cooldownSeconds,
   planCannonShot,
   within,
@@ -5259,6 +5261,9 @@ export class LevelScene extends Phaser.Scene {
    * 提示上的名字按战场区分（core/cannon.ts → cannonDisplayName）：虎门炮台守卫战
    * 沿用配置里的「虎门重炮」，其它 combat 战场（天京陷落、副本）统一显示「重炮」。
    * 这里只换字符串，触发条件、位置、样式、时长与所有战斗结算都不动。
+   *
+   * v3.30：完成江南制造总局（洋务升级）后按同一存档判据关掉炸膛；
+   * 开炮提示改成甲方指定的那一句说明，不再冒出自伤 toast。
    */
   private fireCannon(): void {
     const p = this.cfg.skills?.humen_cannon;
@@ -5309,7 +5314,9 @@ export class LevelScene extends Phaser.Scene {
       maxHp: e.maxHp,
     }));
 
-    const result = planCannonShot(targets, p, this.player.maxHp, Math.random());
+    // 洋务升级（江南制造总局）后列装的是改良炮：不再炸膛，提示语按甲方原文照抄。
+    const misfireEnabled = cannonMisfireEnabled(this.save?.progress?.nodes_done);
+    const result = planCannonShot(targets, p, this.player.maxHp, Math.random(), misfireEnabled);
     this.cannonCd = p.cooldown_ms;
 
     if (result.kind === 'misfire') {
@@ -5344,7 +5351,7 @@ export class LevelScene extends Phaser.Scene {
         });
       },
     });
-    emitToast(`${displayName}！`, 1200);
+    emitToast(misfireEnabled ? `${displayName}！` : YANGWU_CANNON_TOAST, misfireEnabled ? 1200 : 2200);
     this.pushHud();
   }
 

@@ -65,7 +65,7 @@ python tools/deploy_ecs.py 39.103.58.244
 ## 发布前检查清单（每次发版照着走）
 
 - [ ] `pnpm exec tsc --noEmit` 0 错
-- [ ] `pnpm test` 全绿（当前 48 文件 / 824 条）
+- [ ] `pnpm test` 全绿（当前 48 文件 / 828 条）
 - [ ] 改动涉及**幕数 / 年表 / 国运血条 / 终局卡**时，跑 `node tools/_cdp/hub-dynasty.mjs <edgePath> [staticDir] [outDir]`（自带静态服务），确认 12 项断言全过：长廊 5 道幕门与年代顺序、血条与「国运 → N」刻度、开场卡文字块两两不重叠、抉择题干不压选项、第五幕 Boss 是 `en_boss_qing_zhitong`、`showEnding()` 文案含「清 王 朝 覆 灭」且不含「到此收卷」；`tests/chronicle.test.ts` 同时全绿
 - [ ] 改动涉及战斗内换武器时，跑 `node tools/_cdp/weapon-swap.mjs <edgePath> <baseUrl> <outDir>`，确认 53 项断言全过：门禁拒绝、世界冻结、控件/HUD 收放、取消零改动、重复/不可用/陈旧选项各有文案、切换后武器与属性即时生效、战斗结束自动收起
 - [ ] 改动涉及走廊布局 / 滑动时，跑 `node tools/_cdp/hub-mobile.mjs <edgePath> <baseUrl> <outDir>`，确认 24 项断言全过（v3.26 起含「起点第一幕居中」「反向滑回第一幕并居中」），标签仍单行不重叠；`tests/hubNav.test.ts` 同时全绿
