@@ -1,8 +1,8 @@
 /**
  * 我方弹幕两档（v3.25）的单元测试。
  *
- * 规则：未完成洋务升级 = `base`（弹体更小、伤害更低）；完成江南制造总局经营
- * 节点 = `strong`（即 v3.24.1 的现有参数，逐字节不变）。
+ * 规则（v3.32）：未完成洋务升级 = `base`（**圆形小点**、伤害 0.65 倍无加成）；
+ * 完成江南制造总局经营节点 = `strong`（甲方截图那种大弹体、伤害 1 倍且固定 +5）。
  */
 
 import { readFileSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SHOT_TIERS,
   SHOT_UNLOCK_NODE,
+  YANGWU_SHOT_TOAST,
   hasShotUpgrade,
   shotTierOf,
   shotTuningFor,
@@ -51,14 +52,26 @@ describe('弹幕档位判定（唯一判据 = 存档里有没有完成洋务升�
   });
 });
 
-describe('两档数值：基础档必须更小更弱，升级档保持现有参数', () => {
-  it('升级档是单位倍率 —— 现有 `PLAYER_SHOT_FX` 原样保留', () => {
+describe('两档数值：洋务前圆形小点，升级后大弹 + 伤害 +5', () => {
+  it('升级档＝甲方截图的大弹体，伤害固定 +5', () => {
     expect(SHOT_TIERS.strong.sizeScale).toBe(1);
     expect(SHOT_TIERS.strong.damageScale).toBe(1);
-    // 现有参数一个数都没改：弹身 11×5、剑气 17×7 仍是 v3.17 那一组
+    expect(SHOT_TIERS.strong.damageBonus).toBe(5);
+    expect(SHOT_TIERS.strong.shape).toBe('bullet');
+    // 大弹体的读数一个数没改：弹身 11×5、剑气 17×7 仍是 v3.17 那一组
     expect(PLAYER_SHOT_FX.bodyW).toBe(11);
     expect(PLAYER_SHOT_FX.bodyH).toBe(5);
     expect(PLAYER_SHOT_FX.waveW).toBe(17);
+  });
+
+  it('基础档是圆形小点（不是缩小矩形），无伤害加成', () => {
+    expect(SHOT_TIERS.base.shape).toBe('dot');
+    expect(SHOT_TIERS.base.damageBonus).toBe(0);
+    expect(SHOT_TIERS.base.damageScale).toBe(0.65);
+  });
+
+  it('洋务升级提示文案与甲方指定一字不差', () => {
+    expect(YANGWU_SHOT_TOAST).toBe('由于洋务运动的影响，子弹升级：体型变大，伤害+5');
   });
 
   it('基础档的尺寸与伤害都明显更小，但不能小到看不见', () => {
@@ -91,21 +104,28 @@ describe('接线锁（公式写对了但没人读 = 玩家感觉不到差别）'
     expect(scene).not.toContain('const shot = SHOT_TIERS.strong');
   });
 
-  it('远程弹与剑气都把伤害乘上 `damageScale`', () => {
+  it('远程弹与剑气都乘倍率并加固定 `damageBonus`', () => {
     const scene = src('scenes/LevelScene.ts');
-    expect(scene).toContain("const dmg = this.player.atk * w.mult * power * rowsP * PLAYER_DMG * shot.damageScale;");
-    expect(scene).toContain('* PLAYER_DMG * evo.wave_damage * shot.damageScale,');
+    expect(scene).toContain('* PLAYER_DMG * shot.damageScale + shot.damageBonus;');
+    expect(scene).toContain('* evo.wave_damage * shot.damageScale +\n          shot.damageBonus,');
   });
 
-  it('两处 `makePlayerShot` 都把尺寸倍率传进去（弹体才会真的变小）', () => {
+  it('两处 `makePlayerShot` 都传形态和尺寸（洋务前才是圆形小点）', () => {
     const scene = src('scenes/LevelScene.ts');
     const calls = scene.match(/makePlayerShot\(/g) ?? [];
     expect(calls.length).toBe(2);
     expect(scene.match(/shot\.sizeScale,/g)?.length).toBe(2);
+    expect(scene.match(/shot\.shape,/g)?.length).toBe(2);
     const fx = src('gfx/CombatFx.ts');
-    expect(fx).toContain('sizeScale = 1,');
+    expect(fx).toContain("shape: 'dot' | 'bullet' = 'bullet'");
+    expect(fx).toContain("if (shape === 'dot')");
+    expect(fx).toContain('scene.add.circle(0, 0, r, color, 1)');
     expect(fx).toContain('Math.round(v * s)');
-    // 小弹体要降描边，否则 2px 白边糊成一团
-    expect(fx).toContain('s < 0.85 ? 1 : 2');
+  });
+
+  it('升级提示走唯一文案常量，节点结算不写第二句', () => {
+    const scene = src('scenes/LevelScene.ts');
+    expect(scene).toContain('emitToast(YANGWU_SHOT_TOAST');
+    expect(scene).not.toContain('洋务升级：江南制造局仿制洋枪列装');
   });
 });

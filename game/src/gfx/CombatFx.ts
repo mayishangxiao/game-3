@@ -22,6 +22,11 @@ const FX_DEPTH = DEPTH.fx;
  * 「一发弹」，而不是原来 6×3 的细小色点。
  *
  * 不用 Phaser 粒子系统：所有层都是整数像素矩形，仍守像素画风。
+ *
+ * v3.32 两档形态（`core/playerShot.ts → ShotTuning.shape` 是唯一真值）：
+ * - `bullet`：洋务升级后，甲方截图那种大弹体（亮芯 + 亮边 + 柔光 + 尾迹）；
+ * - `dot`：洋务运动前，**圆形小点**——不用矩形缩放冒充，走独立的画圆分支。
+ * 两档都放在同一个 Container 里，场景每帧只挪容器，绘制成本不影响逻辑成本。
  */
 export function makePlayerShot(
   scene: Phaser.Scene,
@@ -36,19 +41,27 @@ export function makePlayerShot(
    * 不是另一套特效。缺省 1，老的调用点与探针行为不变。
    */
   sizeScale = 1,
+  /** 弹体形态（v3.32）：`dot` = 圆形小点（洋务前），`bullet` = 大弹体（洋务后）。缺省 bullet 兼容老调用 */
+  shape: 'dot' | 'bullet' = 'bullet',
 ): Phaser.GameObjects.Container {
   const fx = PLAYER_SHOT_FX;
   const s = Math.max(0.4, Math.min(1.5, Number.isFinite(sizeScale) ? sizeScale : 1));
   const px = (v: number, min = 1) => Math.max(min, Math.round(v * s));
+  const c = scene.add.container(x, y).setDepth(DEPTH.projectile).setRotation(angle);
+  if (shape === 'dot') {
+    // 洋务前：圆形小点。用整数像素画圆，1px 亮芯 + 2px 圆边，飞行方向对齐后仍是圆点。
+    const r = 3;
+    const glowDot = scene.add.circle(0, 0, r + 1, color, 0.32);
+    const bodyDot = scene.add.circle(0, 0, r, color, 1).setStrokeStyle(1, PALETTE.paper, 0.95);
+    const coreDot = scene.add.circle(0, 0, 1, PALETTE.paper, 1);
+    c.add([glowDot, bodyDot, coreDot]);
+    return c;
+  }
   const w = px(wave ? fx.waveW : fx.bodyW, 4);
   const h = px(wave ? fx.waveH : fx.bodyH, 2);
-  const c = scene.add.container(x, y).setDepth(DEPTH.projectile).setRotation(angle);
   const trail = scene.add.rectangle(-w * 0.72, 0, px(fx.trailW), px(fx.trailH), PALETTE.paper, 0.34);
   const glow = scene.add.rectangle(0, 0, px(fx.glowW), px(fx.glowH), color, 0.28);
-  // 小弹体配 2px 描边会糊成一团白，基础档降到 1px
-  const body = scene.add
-    .rectangle(0, 0, w, h, color, 1)
-    .setStrokeStyle(s < 0.85 ? 1 : 2, PALETTE.paper, 0.95);
+  const body = scene.add.rectangle(0, 0, w, h, color, 1).setStrokeStyle(2, PALETTE.paper, 0.95);
   const core = scene.add.rectangle(0, 0, Math.max(2, w - px(6, 2)), Math.max(1, h - px(3, 1)), PALETTE.paper, 0.95);
   c.add([trail, glow, body, core]);
   return c;

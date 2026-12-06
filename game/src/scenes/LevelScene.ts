@@ -44,7 +44,7 @@ import {
   type WeaponOption,
 } from '../core/weaponSwap';
 import { DEFEAT_TEXT } from '../core/defeat';
-import { SHOT_UNLOCK_NODE, shotTuningFor } from '../core/playerShot';
+import { SHOT_UNLOCK_NODE, YANGWU_SHOT_TOAST, shotTuningFor } from '../core/playerShot';
 import { TAIPING_MAX, TAIPING_NAME } from '../core/taiping';
 import { dynastyAfterCleared, dynastyAtActEnd, dynastyAtActStart, taipingPresetAt, type FactionActDef } from '../core/factionHealth';
 import {
@@ -4888,7 +4888,8 @@ export class LevelScene extends Phaser.Scene {
       const rows = bow ? volleyRows(up) : 1;
       const rowsP = bow ? 1 + (rows - 1) * tune.volley.damage_per_row : 1;
       const pierce = w.pierce + (bow ? bonusPierce(up) : 0);
-      const dmg = this.player.atk * w.mult * power * rowsP * PLAYER_DMG * shot.damageScale;
+      const dmg =
+        this.player.atk * w.mult * power * rowsP * PLAYER_DMG * shot.damageScale + shot.damageBonus;
       // 垂直于飞行方向的横向单位向量：斜射时这样才能上下错开而不是左右重叠
       const perpX = -dirY;
       const perpY = dirX;
@@ -4908,6 +4909,7 @@ export class LevelScene extends Phaser.Scene {
           PALETTE.star,
           false,
           shot.sizeScale,
+          shot.shape,
         );
         this.projectiles.push({
           obj: shotObj,
@@ -4984,7 +4986,8 @@ export class LevelScene extends Phaser.Scene {
       // 它作为 `dmgOverride` 直接减血，浮点会一路带进怪物血量与头顶飘字
       // （v3.2 修：屏幕上出现过 `21.849999999999998`）。
       const waveDmg = Math.round(
-        this.player.atk * w.mult * power * cleave * PLAYER_DMG * evo.wave_damage * shot.damageScale,
+        this.player.atk * w.mult * power * cleave * PLAYER_DMG * evo.wave_damage * shot.damageScale +
+          shot.damageBonus,
       );
       for (const off of waveOffsets) {
         const a = baseAngle + off;
@@ -4999,6 +5002,7 @@ export class LevelScene extends Phaser.Scene {
           0x80f2f2,
           true,
           shot.sizeScale,
+          shot.shape,
         );
         this.projectiles.push({
           obj: waveShot,
@@ -6196,10 +6200,10 @@ export class LevelScene extends Phaser.Scene {
     this.nodeBusy = true;
 
     markNodeDone(this.save, this.node.id);
-    // v3.25 弹幕两档：江南制造总局完工 = 仿制洋枪列装，从这里起我方弹幕切到升级档
-    // （判据在 `core/playerShot.ts`，与这里只是提示文案同源）。
+    // v3.32 弹幕两档：江南制造总局完工 = 仿制洋枪列装，从这里起我方弹幕换成甲方截图的大弹、
+    // 伤害固定 +5；提示文案与判据的唯一真值都在 `core/playerShot.ts`。
     if (this.node.id === SHOT_UNLOCK_NODE) {
-      emitToast('洋务升级：江南制造局仿制洋枪列装，弹道更粗、威力更足', 2400);
+      emitToast(YANGWU_SHOT_TOAST, 2600);
     }
     const evId = this.node.event_id;
     if (evId && !this.save.progress.events.includes(evId)) {

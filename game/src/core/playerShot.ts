@@ -12,8 +12,9 @@
  * - 判据是「节点 id 在不在 nodes_done 里」，不是当前幕，所以重玩第一幕时
  *   已完成洋务的玩家仍然是升级档（这是「装备已经列装」，不是「回到过去」）。
  *
- * 这里只给**倍率**：尺寸与伤害都乘在既有的 `PLAYER_SHOT_FX` 与武器公式上，
- * 所以升级档逐字节等于 v3.24.1 的手感，没有另起一套数值。
+ * v3.32 起基础档改成**圆形小点**（甲方「洋务运动前改成圆形的小点的」），
+ * 升级档仍是甲方截图里那种大弹体；伤害另给升级档固定 +5（`damageBonus`）。
+ * 这里给倍率 / 固定加成 / 形态，尺寸与倍率乘在既有 `PLAYER_SHOT_FX` 与武器公式上。
  */
 
 export type ShotTier = 'base' | 'strong';
@@ -27,18 +28,26 @@ export interface ShotTuning {
   sizeScale: number;
   /** 远程弹与剑气的伤害倍率；1 = 现有公式 */
   damageScale: number;
+  /** 伤害固定加成（v3.32）：升级档 +5，基础档 0；在倍率之后加 */
+  damageBonus: number;
+  /** 弹体形态（v3.32）：`dot` = 圆形小点（洋务前），`bullet` = 甲方截图的大弹体（洋务后） */
+  shape: 'dot' | 'bullet';
 }
 
 /**
- * 基础档刻意压到「看得见、但不刺眼」：
- * - 体积 0.60：11×5 的弹身缩到 7×3，回到「一颗子弹」而不是「一道光柱」；
- * - 伤害 0.65：与体积差同向，玩家不会出现「弹变小了但一枪秒杀」的割裂感。
- * 升级档保持 1/1，即 v3.24.1 的现有手感。
+ * 基础档（洋务运动前）：**圆形小点**——甲方明确要求「改成圆形的小点的」。
+ * 形态由 `shape: 'dot'` 决定（不是把矩形缩小），尺寸倍率只作为点的大小系数。
+ * 伤害 0.65 倍、无加成，与体积小同向，玩家不会出现「弹变小了却一枪秒杀」。
+ * 升级档：**保持甲方截图的那种大弹体**（sizeScale 1 / 伤害 1 倍）+ 固定 +5，
+ * 提示文案见 `YANGWU_SHOT_TOAST`。
  */
 export const SHOT_TIERS: Record<ShotTier, ShotTuning> = {
-  base: { tier: 'base', sizeScale: 0.6, damageScale: 0.65 },
-  strong: { tier: 'strong', sizeScale: 1, damageScale: 1 },
+  base: { tier: 'base', sizeScale: 0.6, damageScale: 0.65, damageBonus: 0, shape: 'dot' },
+  strong: { tier: 'strong', sizeScale: 1, damageScale: 1, damageBonus: 5, shape: 'bullet' },
 };
+
+/** 洋务升级时提示文案（甲方指定，一字不改） */
+export const YANGWU_SHOT_TOAST = '由于洋务运动的影响，子弹升级：体型变大，伤害+5';
 
 /** 存档里是否已完成洋务升级（缺字段 / 空数组一律算没升级） */
 export function hasShotUpgrade(nodesDone: readonly string[] | undefined | null): boolean {
