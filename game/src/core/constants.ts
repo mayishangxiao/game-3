@@ -448,12 +448,6 @@ export const ART = {
   scars: `${ART_ROOT}/scars/`,
   /** 甲方给的炮火特效（金闪 → 爆开 → 火球 → 烟散）逐帧目录前缀，见 `FX_SETS` */
   fxCannonBlast: `${ART_ROOT}/fx/cannon_blast/`,
-  /** 从炮火前段派生的暖白金闪光，命中反馈用（tools/gen_fx_variants.py） */
-  fxHitFlash: `${ART_ROOT}/fx/hit_flash/`,
-  /** 从炮火后段派生的灰紫烟散，敌人倒下时用 */
-  fxDeathSmoke: `${ART_ROOT}/fx/death_smoke/`,
-  /** 从炮火中段派生的深红金爆裂，Boss / 舰船沉没时用 */
-  fxBossBlast: `${ART_ROOT}/fx/boss_blast/`,
   /** 甲方给的围观百姓小图目录（door_0.png …），每种 6×13 像素、放大 3 倍显示，见 `CROWD_TEX` */
   crowd: `${ART_ROOT}/crowd/`,
   /** Sunny Land 场景道具目录（CC0 / Pixel Frog），文件名见 `SUNNY_PROPS` */
@@ -590,36 +584,12 @@ export interface FxFramesSpec {
 }
 
 export const FX_SETS = {
-  /** 军舰舰炮：完整 48 帧，45ms/帧 ≈ 2.2 秒 */
+  /** 军舰舰炮：完整 48 帧，45ms/帧 ≈ 2.2 秒（甲方提供的唯一逐帧特效） */
   cannon: {
     key: 'fx_cannon_blast',
     path: ART.fxCannonBlast,
     frames: 48,
     frameMs: 45,
-    size: 96,
-  },
-  /** 命中闪光：前段 16 帧，28ms/帧 ≈ 0.45 秒，快到不拖连击 */
-  hitFlash: {
-    key: 'fx_hit_flash',
-    path: ART.fxHitFlash,
-    frames: 16,
-    frameMs: 28,
-    size: 48,
-  },
-  /** 倒下烟散：后段 24 帧，42ms/帧 ≈ 1 秒，慢到能看清「人没了」 */
-  deathSmoke: {
-    key: 'fx_death_smoke',
-    path: ART.fxDeathSmoke,
-    frames: 24,
-    frameMs: 42,
-    size: 72,
-  },
-  /** Boss / 舰船爆裂：中段 32 帧，50ms/帧 ≈ 1.6 秒，压住沉没过程 */
-  bossBlast: {
-    key: 'fx_boss_blast',
-    path: ART.fxBossBlast,
-    frames: 32,
-    frameMs: 50,
     size: 96,
   },
 } as const satisfies Record<string, FxFramesSpec>;
@@ -629,9 +599,6 @@ export type FxSetName = keyof typeof FX_SETS;
 /** 旧调用点保留：都从 FX_SETS.cannon 推导，别再写第二份 48 */
 export const FX_TEX = {
   cannonBlast: FX_SETS.cannon.key,
-  hitFlash: FX_SETS.hitFlash.key,
-  deathSmoke: FX_SETS.deathSmoke.key,
-  bossBlast: FX_SETS.bossBlast.key,
 } as const;
 export const FX_CANNON_FRAMES = FX_SETS.cannon.frames;
 export const FX_FRAME_MS = FX_SETS.cannon.frameMs;

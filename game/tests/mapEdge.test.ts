@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   blockReasonAt,
+  blocksProjectile,
   blockingGrid,
   borderOnlySolid,
   buildBlocking,
@@ -500,6 +501,18 @@ describe('阻挡原因与孤格封口（v3.22）', () => {
     // 越界一律算墙（玩家走不出画面）
     expect(blockReasonAt(all, 0, undefined, -1, 1)).toBe('border');
     expect(blockReasonAt(all, 0, undefined, 1, 9)).toBe('border');
+  });
+
+  it('blocksProjectile：水 / 船舷 / 天空挡走位但不挡子弹，实体墙才挡（v3.34 海战命中）', () => {
+    // 甲午海战敌舰钉在右舷外的海面上，子弹要从甲板飞过舷墙 + 水面才打得到，
+    // 否则「只有炮能打中」（炮走 planCannonShot 范围结算，不飞弹道）。
+    expect(blocksProjectile(null)).toBe(false);
+    expect(blocksProjectile('water')).toBe(false);
+    expect(blocksProjectile('hull')).toBe(false);
+    expect(blocksProjectile('sky')).toBe(false);
+    expect(blocksProjectile('border')).toBe(true);
+    expect(blocksProjectile('data')).toBe(true);
+    expect(blocksProjectile('pocket')).toBe(true);
   });
 
   it('reasonGrid：开关关掉时数据实心记 data，开着时只留 border/water/sky', () => {

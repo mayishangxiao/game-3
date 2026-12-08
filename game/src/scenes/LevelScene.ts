@@ -5191,10 +5191,7 @@ export class LevelScene extends Phaser.Scene {
       p.sparkScale,
       p.sparkMs,
     );
-    // 硬目标 / 暴击才叠一层 16 帧闪光：杂鱼连击仍只走小火花，不把像素画风糊掉
-    if (p.weight === 'heavy' || res.crit) {
-      this.playFxFrames(e.x, hitY, FX_SETS.hitFlash, res.crit ? 0.9 : 0.7);
-    }
+    // 命中反馈只走程序化火花 + 角色白闪（rig.hitFlash），不再叠逐帧闪光特效。
     // 顿帧取最大值而不是累加：连击时不会越砍越卡
     if (p.hitStopMs > 0) this.hitStopMs = Math.max(this.hitStopMs, p.hitStopMs);
     if (p.shakeMs > 0) this.playHitShake(e.def.tier, p.shakeMs, p.shakeAmp);
@@ -5229,15 +5226,7 @@ export class LevelScene extends Phaser.Scene {
   private onEnemyDeath(e: Enemy): void {
     this.grantKillExp(e);
     this.rollDrop(e);
-    // 倒下时补一层同风格帧动画：普通敌人是灰紫烟散，Boss / 舰船是深红金爆裂。
-    // 这是唯一新增的视觉层，不改任何死亡结算、尸体清理与掉落时序。
-    const isBoss = e.def.tier === 'boss';
-    this.playFxFrames(
-      e.x,
-      e.y - (e.def.body === 'ship' ? 16 : 8),
-      isBoss ? FX_SETS.bossBlast : FX_SETS.deathSmoke,
-      isBoss ? 1.25 : e.def.tier === 'elite' ? 0.9 : 0.7,
-    );
+    // 死亡只保留倒地动画与碎片（scheduleCorpseCleanup），不再叠逐帧烟散 / 爆裂。
     // 指挥官被打死 → 周围友军的加成立刻消失（先打指挥官有回报）
     this.applyAuras();
     this.scheduleCorpseCleanup(e);
@@ -6096,7 +6085,9 @@ export class LevelScene extends Phaser.Scene {
       p.obj.x += (p.vx * dt) / 1000;
       p.obj.y += (p.vy * dt) / 1000;
 
-      if (p.life <= 0 || (this.map && this.map.isSolidAtWorld(p.obj.x, p.obj.y))) {
+      // v3.34：投射物撞墙只认实体墙（border/data/pocket），水面 / 舷墙不挡子弹——
+      // 否则甲午海战从甲板射向敌舰的子弹出膛即撞船帮消失，只剩炮弹打得中。
+      if (p.life <= 0 || (this.map && this.map.projectileBlockedAtWorld(p.obj.x, p.obj.y))) {
         toRemove.push(p);
         continue;
       }
@@ -6139,9 +6130,6 @@ export class LevelScene extends Phaser.Scene {
               rp.sparkMs,
             );
             spawnImpactBurst(this, e.x, hitY, PALETTE.star);
-            if (res.crit || rp.weight === 'heavy') {
-              this.playFxFrames(e.x, hitY, FX_SETS.hitFlash, res.crit ? 0.85 : 0.65);
-            }
             const now = this.time.now;
             if (now >= this.shotImpactShakeAt) {
               this.shotImpactShakeAt = now + fx.shakeCoalesceMs;

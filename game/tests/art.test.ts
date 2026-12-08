@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ART, CONTROL_LAYOUT, FX_CANNON_FRAMES, FX_SETS, HORIZON_ROWS, SCAR_TEX, SHIP_ART_SETS, SHIP_FRAME, SHIP_TEX, SUNNY_PROPS, sunnyPropKey, TEX_CRATE, TP_SHEET_COLS, TP_TILESET_ID, YOSHINO_TEX, ZHIYUAN_TEX, type SunnyProp } from '../src/core/constants';
+import { ART, CONTROL_LAYOUT, FX_CANNON_FRAMES, FX_SETS, FX_TEX, HORIZON_ROWS, SCAR_TEX, SHIP_ART_SETS, SHIP_FRAME, SHIP_TEX, SUNNY_PROPS, sunnyPropKey, TEX_CRATE, TP_SHEET_COLS, TP_TILESET_ID, YOSHINO_TEX, ZHIYUAN_TEX, type SunnyProp } from '../src/core/constants';
 
 const ROOT = process.cwd();
 const PUBLIC = join(ROOT, 'public');
@@ -216,20 +216,11 @@ describe('正式美术资源', () => {
     expect(files.length).toBe(FX_CANNON_FRAMES);
   });
 
-  it('派生特效帧都在，尺寸与 FX_SETS 一致（gen_fx_variants.py 改参数就要红）', () => {
-    expect(Object.keys(FX_SETS)).toEqual(['cannon', 'hitFlash', 'deathSmoke', 'bossBlast']);
-    for (const [name, set] of Object.entries(FX_SETS)) {
-      expect(set.key, `${name} 纹理 key 不能空`).toBeTruthy();
-      expect(set.frameMs, `${name} 帧间隔必须正数`).toBeGreaterThan(0);
-      expect(set.frames, `${name} 帧数必须正数`).toBeGreaterThan(0);
-      for (let i = 0; i < set.frames; i++) {
-        const rel = `${set.path}fx_${String(i).padStart(2, '0')}.png`;
-        expect(existsSync(join(PUBLIC, rel)), rel).toBe(true);
-        expect(pngSize(rel), rel).toEqual({ width: set.size, height: set.size });
-      }
-      const files = readdirSync(join(PUBLIC, set.path)).filter((f) => f.endsWith('.png'));
-      expect(files.length, `${name} 目录多帧 / 少帧都会被静默忽略`).toBe(set.frames);
-    }
+  it('FX_SETS 只有甲方炮火一组 —— 命中 / 死亡 / Boss 的逐帧特效已按甲方要求撤掉', () => {
+    // v3.34：撤掉了 v3.31 派生的命中闪光 / 死亡烟散 / Boss 爆裂三组，
+    // 保留的逐帧特效只有甲方给的炮火。命中 / 死亡仍走程序化火花与角色白闪。
+    expect(Object.keys(FX_SETS)).toEqual(['cannon']);
+    expect(Object.keys(FX_TEX)).toEqual(['cannonBlast']);
   });
 
   it('开了天空带的地图，远景那几行可以实心（免得玩家走进远景里）', () => {

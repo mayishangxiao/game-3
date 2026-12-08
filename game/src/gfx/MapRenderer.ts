@@ -33,7 +33,7 @@ import {
   darkerOf,
   lighterOf,
 } from '../core/constants';
-import { buildBlocking, type BlockReason } from '../core/collisionMode';
+import { blocksProjectile, buildBlocking, type BlockReason } from '../core/collisionMode';
 import { HUMEN_DECOR_ID } from '../core/humenDecor';
 import { borderEdgeHints } from '../core/mapEdge';
 import { blockingReasonOfCell, styleOfCell, tileStyleOfHex, type TileStyle } from '../core/tileStyle';
@@ -882,6 +882,21 @@ export class MapRenderer {
   blockReasonAtTile(gx: number, gy: number): BlockReason | null {
     if (gx < 0 || gy < 0 || gx >= this.grid.cols || gy >= this.grid.rows) return 'border';
     return this.reasons[gy]?.[gx] ?? null;
+  }
+
+  /**
+   * 世界坐标上这一格挡不挡**飞行中的投射物**（v3.34）。
+   *
+   * 和 `isSolidAtWorld` 的区别只有一处、但很关键：`water` / `hull` / `sky` 挡人走位，
+   * 却不挡子弹飞。甲午海战敌舰钉在右舷外的海面上，子弹必须从甲板飞过舷墙与水面
+   * 才打得到它；旧判定把船帮当墙，子弹出膛即消失，只剩炮弹（范围结算）能命中。
+   *
+   * 这里不查 `extraSolid`（那是给「敌人落点」用的运行时禁区），只查挡人的实体墙。
+   */
+  projectileBlockedAtWorld(wx: number, wy: number): boolean {
+    const gx = Math.floor(wx / TILE);
+    const gy = Math.floor(wy / TILE);
+    return blocksProjectile(this.blockReasonAtTile(gx, gy));
   }
 
   /**

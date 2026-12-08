@@ -52,6 +52,21 @@ export function borderOnlySolid(
 export type BlockReason = 'sky' | 'border' | 'water' | 'hull' | 'data' | 'pocket';
 
 /**
+ * 这一档挡不挡飞行中的投射物（v3.34）。
+ *
+ * 挡人的规则（`blockReasonAt`）里 `water` / `hull` / `sky` 是「不能走」：水面是明摆着
+ * 不能踩的，舷墙是船帮，远景带不画地砖。但它们**不该挡子弹**——甲午海战的吉野号
+ * 钉在右舷外的海面上，中间隔着舷墙与水面，玩家子弹从甲板出手第一帧就撞墙消失，
+ * 于是「只有炮弹打得中」（炮走 `planCannonShot` 范围结算，不飞弹道）。
+ *
+ * 只让真正的实体墙挡子弹：`border`（越界 / 最外圈）、`data`（数据实心）、`pocket`
+ * （被水围死的孤格）。水面 / 船舷 / 天空放子弹飞过去，打到船上的敌人。
+ */
+export function blocksProjectile(reason: BlockReason | null): boolean {
+  return reason === 'border' || reason === 'data' || reason === 'pocket';
+}
+
+/**
  * `keepSolid` 谓词可以返回 `true`（沿用旧的「当水记」）或直接给一个原因档。
  * v3.29 起舷墙用 `'hull'`，让 F2 叠层把船帮和水面分开上色——贴图上是深棕船体，
  * 调试层就不该画成靛蓝海水。
