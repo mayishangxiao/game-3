@@ -222,7 +222,7 @@ HUD 里所有中文都搬到了 `#dom-ui`（DOM 层），而 **DOM 不吃 Phaser
 
 验证脚本：`node tools/_cdp/domstale.mjs "<msedge.exe>" <url> <out>` —— 走 Hub→Level→Hub→Level 四跳，逐跳把 `#dom-ui` 的子元素列出来（第二跳之后是关键，隐式钩子的坑只在第二次离开时暴露）。本地与线上四跳均干净、`errors: []`；`touch.mjs` 7/7、`salvo.mjs` ALL PASS。右上两枚按钮的专项是 `node tools/_cdp/top-buttons-label.mjs "<msedge.exe>" [staticDir] <out>`（45 项断言，含缩放对齐、暂停/背包往返、场景停建与 DOM 清理）。
 
-### 单元测试锁定了什么（48 个文件 / 835 条）
+### 单元测试锁定了什么（49 个文件 / 838 条）
 
 | 文件 | 数量 | 锁定内容 |
 | --- | --- | --- |
@@ -255,6 +255,7 @@ HUD 里所有中文都搬到了 `#dom-ui`（DOM 层），而 **DOM 不吃 Phaser
 | `cannon.test.ts` | 25 | 炮的伤害分档（小兵秒杀 / 精英不秒 / Boss 只掉 3%）、炸膛概率与自伤、清王朝血条夹在 0..100；v1.7.1 新增 6 条开炮显示名：只有虎门炮台守卫战叫「虎门重炮」，天京与全部副本一律「重炮」，且枚举真实幕/节点/副本数据兜底；v3.30 新增 4 条洋务升级后关闭炸膛的判据 / 文案 / 场景源码锁 |
 | `defeat.test.ts` | 9 | 战败演出的七拍时间轴：留白在最前且 ≥300ms、大字不早于音效、总时长 4—12 秒 |
 | `orientation.test.ts` | 12 | 竖屏判定、`planOrientation` 三分支、CSS 旋转兜底的坐标反算不镜像 |
+| `renderScaleSync.test.ts` | 3 | **暂停期间视口变化（v3.35）**：`renderScenes` 必须包含暂停场景、排除未启动场景；`syncSceneCameraZoom` 给所有已启动场景补新倍率并归零相机原点；已同步则不重复 `setZoom`。实机判据 `_cdp/pause-zoom.mjs`：dpr 3→2 触发 `RENDER_SCALE` 4→3，恢复后 `cam.zoom === canvas.width/480` 且地图铺满无黑边 |
 | `space.test.ts` | 18 | 「最近空地」搜索；敌人 12×8 脚盒四角判据、贴墙切向绕行，并遍历 14 张地图出生点 × 4 方向追击 5 秒 |
 | `waveUpgrade.test.ts` | 45 | 波次三选一（弓 + 全部近战）：上限 6 次、齐射间距小于判定半径、满级条目退出候选池；近战类别覆盖（按 `range ≤ 60` 取数据本身）、横扫/破甲倍率与 0 级不变、`UpgradeBook` 多实例隔离与换关清零、`config.wave_upgrade` 与纯逻辑默认值一致；v1.8 新增 12 条覆盖 9 张攻击向卡、组合技方向、0 级单位元与「弓的卡池文案零变化」 |
 | `weaponSelection.test.ts` | 10 | 开局武器选择单一真值（v1.8）：新档开局腰刀、解锁任意武器都不改选定值（复刻旧 bug 的存档）、只有主动切换才改且能换回、非法 id 拒绝并回退、老存档缺字段时沿用武器槽 / 回到腰刀、战斗背包提交与回滚同步 |

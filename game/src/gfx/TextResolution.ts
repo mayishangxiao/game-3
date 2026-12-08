@@ -23,6 +23,7 @@
  */
 
 import Phaser from 'phaser';
+import { renderScenes } from '../core/renderScaleSync';
 import { parseFontSize, pixelTextStyle, shouldPixelate } from '../core/pixelFont';
 import { markTextPixel, wantsPixelStyle } from './PixelFont';
 import { textResolution } from './TextStyle';
@@ -146,6 +147,7 @@ export function retuneAllTexts(game: Phaser.Game): number {
       if (obj.list && obj.list.length) walk(obj.list);
     }
   };
-  for (const scene of game.scene.getScenes(true)) walk(scene.children?.list ?? []);
+  // 暂停中的场景也要重画：视口在暂停期间变化时，恢复后的字还停在旧栅格上会发糊。
+  for (const scene of renderScenes(game.scene.scenes)) walk(scene.children?.list ?? []);
   return n;
 }

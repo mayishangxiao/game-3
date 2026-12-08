@@ -2,7 +2,7 @@
 
 > 测试在这个项目里不是「覆盖率作业」，而是**把设计意图钉住的钉子**。凡是「看起来像 bug、其实是有意为之」的地方，都有一条测试写着原因，防止后来的人（包括我自己）把它「修」掉。
 >
-> 现状：**48 个文件 / 835 条测试**，全在 node 环境跑（不 import Phaser），`pnpm test` 3 秒内跑完。
+> 现状：**49 个文件 / 838 条测试**，全在 node 环境跑（不 import Phaser），`pnpm test` 3 秒内跑完。
 
 ## 怎么跑
 
@@ -35,6 +35,7 @@ pnpm exec vitest run tests/dungeon.test.ts   # 只跑一个文件
 | `graph.test.ts` | `src/core/graph.ts` | 边键无向且稳定；`links` → 边，自指/悬空/缺知识卡被丢弃且不抛错，双向声明与重复写只算一条；`attemptEdge` 六种结果及判定顺序（先自指后存在）；**空图谱不算完成**（避免 0/0 被当通关）；连通分量；只有两端都收集才能连；**再加真实数据校对**：无自指、无悬空、≥3 条边、无孤岛。 |
 | `data.test.ts` | `public/data/**` | 内容 bug 防线（代码没 bug 但关卡走不通）：跨文件引用、Boss 阶段连续覆盖、AI 参数与前摇搭配、对话框容量、地图出生点非实心、可交互物 BFS 可达、**可交互物不落在虚拟按键命中圈内**（玩家反馈「第八个鸦片找不到」）、护送右端可达、副本权重和为 100、独特装备唯一……完整清单见 `public/data/README.md` 第五节。**虚拟按键布局（v1.8.5）**：「闪」视觉圆不压底部 HUD 条、命中区完整在画布内，且与「攻」/「炮」命中圈不重叠（防上移后互相抢点击）。装备存在感（v1.5）：每个 `weapon_ref` 都指向真实武器（拼错会静默失效）、`weapon_ref` 只出现在武器槽、五种槽位掉落权重全 > 0（保证五种形状都能出现）。 |
 | `orientation.test.ts` | `src/core/orientation.ts` | 竖屏判定（含 0/负数不误判）；`planOrientation` 三分支：本来横屏不动、锁屏成功交给系统、锁不上才 CSS 旋转；旋转兜底的坐标反算**四个角一对一不镜像**、黑边扣干净、中心对中心；`toGameSpace` 等比换算且不产生 NaN。 |
+| `renderScaleSync.test.ts` | `src/core/renderScaleSync.ts` | **暂停期间视口变化（v3.35）3 条**：`renderScenes` 必须把暂停场景算进来、没启动过的场景不算；`syncSceneCameraZoom` 给暂停/活动场景都补上新倍率并把相机原点归零；已经同步过的相机不再重复 `setZoom`。守的是 v3.34 实拍「点暂停 → 地址栏伸缩 → 继续 → 地图缩成 3/4 宽、右侧黑边」那条复发路径。 |
 | `airwall.test.ts` | `public/data/maps/*.json` | **v2.9.6 空气墙清理回归**：与 `tools/clear_airwalls.py` 同规则，所有地图没有可清理的「四邻皆空孤立阻挡」；销烟池 28 格与一幕战场零内部实心保留；五幕主线图外圈整圈封闭；海战图实心过半且甲板可走；太平战场 `sky_rows` 远景带整行实心；会馆灯笼 / 武昌军旗等唯一叙事装置未被误清。 |
 | `introCard.test.ts` | `public/data/nodes/*.json` / `src/core/introCard.ts` / `src/scenes/LevelScene.ts` / `src/systems/DefeatCinematic.ts` | **开场卡文案 13 条（v3.8 建立 / v3.21 补事件名与版头分区 / v3.23 加城破演出底图）**：卡片是 480×270 定尺版面，文字挤在 `textTop..textBottom` 这 136px 里，一行装不下就会折行把整块往下顶、最后压到「点击开始战斗」上。这里锁的是**行数**不是字面：按「中文 1em / ASCII 0.5em」估算每行宽度，战力对比行 ≤25em、兵力行 ≤23em、分量行 ≤28em；再按现有样式（标题 13/1.25、正文 13/1.3、分量 12/1.3）算整块高度，最高的金田卡 ≤ 安全区 136px；文案不许有换行与连续空格；**块级元素必须锚在底边往上长**（锚顶部时多一行就压提示行，老版就是这么撞的）；**v3.23 加 3 条**：城破演出的底图必须按地方选（`kind === 'sea'` 走舰队全景、其余走 `introBackdropImage`），调用方必须把 `introKindOf(node.map_ref ?? map.id)` 传进去（写死舰队全景 = 天京城里飘着炮舰，甲方 2026-11-29 截图），`tp_city`/`tp_battlefield`/两张海战图各自映射对 |
 | `cardSkip.test.ts` | `src/core/cardSkip.ts` / `src/scenes/LevelScene.ts` | **过场卡两段式跳过 12 条（v3.21）**：甲方「这种过场动画太容易被直接点一下而跳过了」「单击不再立即跳过，需通过二次确认后才跳过」。8 条纯判定——第一下只武装、窗口内第二下才跳、正好卡在边界仍算确认（`<=`）、超窗口重新武装、时钟倒退不跳、**跳过之后立刻再点又跳了一次 = 防误触失败**、窗口量级 2–8 秒、确认态文案必须与常态不同且含「跳」；4 条接线锁——三张整屏卡（战斗开场 / 双舰对比 / 史实卡）各接一次 `cardSkipGate`、`bg.on('pointerdown', close)` / `keydown-ENTER', close` 这类「一点就跳」的老绑定必须绝迹、闸门 on/off 成对（`gate?.dispose()`）且指针与 Enter/Space 都挂 `gate.tap`、探针 `tapCard()` 仍一次直通 |

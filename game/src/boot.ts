@@ -16,6 +16,7 @@
 
 import Phaser from 'phaser';
 import { GAME_H, GAME_W, PALETTE, RENDER_SCALE, CONTROL_LAYOUT, refreshRenderScale } from './core/constants';
+import { syncSceneCameraZoom } from './core/renderScaleSync';
 import { BootScene, autoSaver, flushPersist, schedulePersist } from './scenes/BootScene';
 import { TitleScene } from './scenes/TitleScene';
 import { HubScene } from './scenes/HubScene';
@@ -100,10 +101,7 @@ export function boot(): Phaser.Game {
   // origin 归零后矩阵变成 screen = R*(world - scroll)，逻辑坐标 1:1 放大 R 倍，
   // 渲染和命中测试同时回到正确。
   const zoomCameras = (scene: Phaser.Scene): void => {
-    const cam = scene.cameras?.main;
-    if (!cam) return;
-    if (cam.originX !== 0 || cam.originY !== 0) cam.setOrigin(0, 0);
-    if (cam.zoom !== RENDER_SCALE) cam.setZoom(RENDER_SCALE);
+    syncSceneCameraZoom([scene], RENDER_SCALE);
   };
   game.scene.scenes.forEach((s) => s.events.on(Phaser.Scenes.Events.CREATE, () => zoomCameras(s)));
   // 场景是懒启动的（BootScene 走了才建 Title），新加进来的也要接上
@@ -151,7 +149,9 @@ export function boot(): Phaser.Game {
     resizeTimer = window.setTimeout(() => {
       if (refreshRenderScale()) {
         game.scale.resize(GAME_W, GAME_H);
-        for (const s of game.scene.getScenes(true)) zoomCameras(s);
+        // 必须遍历全部场景：暂停中的 LevelScene 不是 active，getScenes(true) 会漏掉它，
+        // 恢复后相机 zoom 停在旧倍率，地图缩成 3/4 宽、右边一截黑边。
+        syncSceneCameraZoom(game.scene.scenes, RENDER_SCALE);
         retuneAllTexts(game);
       }
       game.scale.refresh();
