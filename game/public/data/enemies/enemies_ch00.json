@@ -187,16 +187,16 @@
    }
   },
   {
-   "id": "en_qing_cavalry",
-   "name": "清军马队",
-   "tier": "standard",
-   "hp_base": 70,
-   "atk_base": 15,
-   "def_base": 3,
-   "spd": 1.4,
-   "ai_params": {
+  "id": "en_qing_cavalry",
+  "name": "清军马队",
+  "tier": "standard",
+  "hp_base": 70,
+  "atk_base": 15,
+  "def_base": 3,
+  "spd": 1.4,
+  "ai_params": {
     "detect_radius": 200,
-    "attack_range": 200,
+    "attack_range": 28,
     "attack_windup_ms": 620,
     "attack_cooldown_ms": 475
    },

@@ -151,7 +151,7 @@ dungeons[].unlock_act  ──▶ index.chapters[0].acts 里真实存在的幕 id
 
 - **加一个事件 + 节点**：`events` 加事件卡 → `knowledge` 加对应知识卡（并让它的 `links` 指向已有事件，避免孤岛）→ `nodes` 加节点（`event_id` 指过去）→ `acts[].nodes` 插入顺序 → 若涉及新地图就加 `maps/map_*.json`。
 - **加一件装备**：`items_base.json` 加模板（`quality` 决定能否带词条：只有 `purple` 会 roll 词条）→ `drops.json` 加进对应 `quality_weights`/`slot_weights`，或直接挂某个副本的 `unique_drop`。**若是武器**：再加可选 `weapon_ref`，且必须指向 `config.json.weapons` 里真实存在的 id（`tests/data.test.ts` 会拦拼错），否则它仍只是个 +ATK 数字挂件。
-- **加一个敌人**：`enemies_ch00.json` 加条目，`ai_params` 决定行为（不为单个敌人写新 AI）；远程需要 `projectile` 且前摇 ≥550ms；Boss 用 `boss_phases`。
+- **加一个敌人**：`enemies_ch00.json` 加条目，`ai_params` 决定行为（不为单个敌人写新 AI）；远程需要 `tier:'ranged'` + `projectile` 且前摇 ≥550ms；Boss 用 `boss_phases`。**近战兵的 `attack_range` 必须 ≤ `presenceOf(tier).attackReach + 8`**（杂鱼 30 / 正规兵 34 / 精英 44）——清军马队曾写 200，结果在 173px 外就进 `windup` 站桩空挥（v3.37）；想让它冲锋就调高 `spd`、压低 `attack_range`，别把射程写长。
 - **加一个副本**：`dungeons.json` 加定义 → 新地图（右侧留出生格）→ `unlock_act` 指向已实现的幕。
 - **加数值平衡**：改 `config.json`（不用动代码），但设计书 4.4 / 4.3 的表格也要同步，否则 `tests/balance.test.ts` 会红。
 - **加一章（本期不做）**：`index.json` 加 chapter、`chapters/` 加章定义、`acts/` 加幕、各文件按 `chXX` 命名——工程侧没有为下一章预留字段，`acts_planned` 已经删了。

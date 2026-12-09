@@ -23,6 +23,7 @@ const src = (rel: string): string => readFileSync(join(ROOT, 'src', rel), 'utf8'
 interface EnemyRow {
   id: string;
   tier: string;
+  spd?: number;
   ai_params: { attack_range: number; attack_windup_ms: number };
 }
 const enemies: EnemyRow[] = JSON.parse(
@@ -108,9 +109,10 @@ describe('扇形判定几何', () => {
 
 describe('数据一致性：射程不能大于判定框，否则玩家站着不动也会被空挥', () => {
   it('每个近战敌人的 attack_range 都落在 attackReach + 目标半径之内', () => {
-    const melee = enemies.filter(
-      (e) => e.tier !== 'ranged' && e.tier !== 'boss' && e.ai_params.attack_range <= 60,
-    );
+    // 不许再按 attack_range <= 60 过滤：清军马队曾经写成 200，正好从这条口子漏过去，
+    // 结果它在 173px 外就进 windup 站桩空挥（甲方截图「这幕的这种小兵不能动」）。
+    // 近战/远程只按 tier 分，数据里再长的射程也必须在这里被拦下。
+    const melee = enemies.filter((e) => e.tier !== 'ranged' && e.tier !== 'boss');
     expect(melee.length).toBeGreaterThan(0);
     for (const e of melee) {
       const p = presenceOf(e.tier);
@@ -119,6 +121,14 @@ describe('数据一致性：射程不能大于判定框，否则玩家站着不�
         `${e.id} 在 ${e.ai_params.attack_range}px 就起手，但判定框只有 ${p.attackReach}px`,
       ).toBeLessThanOrEqual(p.attackReach + 8);
     }
+  });
+
+  it('清军马队是近战冲锋兵：跑得快、出手近，不许站桩', () => {
+    const cav = enemies.find((e) => e.id === 'en_qing_cavalry');
+    expect(cav).toBeDefined();
+    expect(cav!.tier).toBe('standard');
+    expect(cav!.ai_params.attack_range).toBeLessThanOrEqual(presenceOf('standard').attackReach + 8);
+    expect(cav!.spd).toBeGreaterThanOrEqual(1.2);
   });
 });
 
