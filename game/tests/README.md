@@ -2,7 +2,7 @@
 
 > 测试在这个项目里不是「覆盖率作业」，而是**把设计意图钉住的钉子**。凡是「看起来像 bug、其实是有意为之」的地方，都有一条测试写着原因，防止后来的人（包括我自己）把它「修」掉。
 >
-> 现状：**50 个文件 / 849 条测试**，全在 node 环境跑（不 import Phaser），`pnpm test` 3 秒内跑完。
+> 现状：**50 个文件 / 851 条测试**，全在 node 环境跑（不 import Phaser），`pnpm test` 3 秒内跑完。
 
 ## 怎么跑
 
@@ -61,7 +61,7 @@ pnpm exec vitest run tests/dungeon.test.ts   # 只跑一个文件
 
 | `upgradeSelection.test.ts` | `src/core/upgradeSelection.ts` | 强化三选一「选中 → 确认」两步流程 15 条：点卡只记录 `selected`、**连点 10 次 / 切换 / 取消都不写 `committed` 也不关界面**（守「快速点击误选」）；再点已选 = 取消、点别的 = 切换；未选中 `canConfirm()` 为假且 `confirmUpgrade()` 原样返回（不会替玩家选一项）；确认是唯一提交入口、提交后界面关闭且 `committed === selected`；重复确认幂等；`skipUpgrade()` 关闭但不提交；状态对象不可变（不原地改入参）。真实鼠标连点 / 选中态 / toast 反馈由 `tools/_cdp/upgrade-confirm.mjs` 端到端覆盖 |
 | `bgm.test.ts` | `src/core/bgm.ts` / `public/data/acts/*.json` | **v1.9.0 程序化 BGM 谱面（11 条）**：6 首曲子都在、每轨音符按 step 递增（同轨同拍不叠音）、音符长度不越过循环点（`start + len ≤ steps`，否则最后一小节的尾音会盖到开头）、MIDI 落在 21..108 的可听区间、每首循环 6–30 秒且音符总数 <400（太长/太密会让 lookahead 调度器与手机内存吃紧）、编曲意图（battle 的 bpm 最大 / sorrow 最小）、`midiToHz` 与 `stepSeconds` 的换算、幕数据 `bgm` 字段能映射到曲目且未知值回落 `humen`。守的是「音频代码只在浏览器里跑，谱面数据错了没有任何单元测试之外的手段能发现」这条——播放层由 `tools/_cdp/audio-pause.mjs` 实拍。 |
-| `factionHealth.test.ts` | `src/core/factionHealth.ts` / `src/scenes/LevelScene.ts` / `src/scenes/HubScene.ts` | **阵营血条固定/预设展示 7 条**（2026-12-02）：长廊按已通关幕落 100→70→55→35→25→0、每幕开局/收尾刻度只由幕顺序决定、终局后回头重打第一幕仍是 100、第二幕太平军按节点走 100→55→0 且重复计算结果一致、没有血条的幕返回 undefined；另加源码锁禁止 `LevelScene` / `HubScene` 再读写 `progress.dynasty` / `progress.taiping`。守的是「重打同一幕从残血继续扣」「探针必须先清档才能从 100 起」这条复发路径 |
+| `factionHealth.test.ts` | `src/core/factionHealth.ts` / `src/scenes/LevelScene.ts` / `src/scenes/HubScene.ts` | **阵营血条固定/预设展示 9 条**（2026-12-02）：长廊按已通关幕落 100→70→55→35→25→0、每幕开局/收尾刻度只由幕顺序决定、终局后回头重打第一幕仍是 100、第二幕太平军按节点走 100→55→0 且重复计算结果一致、没有血条的幕返回 undefined；另加源码锁禁止 `LevelScene` / `HubScene` 再读写 `progress.dynasty` / `progress.taiping`。守的是「重打同一幕从残血继续扣」「探针必须先清档才能从 100 起」这条复发路径；v3.39 +2 条锁终局血条清零真值（从最后一幕**开局**刻度 25 掉到幕末 0，不是从 0 掉 0）+ 源码锁 `showEnding` 只 push 成就、不写回 `progress.dynasty` |
 | `taiping.test.ts` | `src/core/taiping.ts` / `public/data/acts/ch00_act2.json` / `nodes_ch00.json` / `dlg_ch00.json` | **v3.0 太平天国三幕重做（22 条）**：纯函数 3 条（血条夹在 0..100、增量不越界、清零文案）；结构 5 条（幕仍是序章第二幕、三张地图原样保留、五场仗分属「第一幕 金田起义 / 第二幕 天京事变 ①②③ / 第三幕 天京殉国」、全是战斗、旧五场节点 id 已删）；胜负 5 条（金田打清军副将且无战败剧情、① boss 是东王、② 收尾写明杨秀清死、③ 韦昌辉伏诛、第三幕打清英联军且 `defeat_continues` + 联军统领半血剧情杀）；两条血条 5 条（进幕 100 / 事变后 55 / 幕末 0、内讧三场不许碰 `dynasty_delta`、事变带城破同款演出参数、殉国太平军 0 且国运 −15 并配齐战败/条约/牺牲文案、玩家兵种贴图真实存在）；剧情资产 2 条（只挂三张事件卡、旧对白块已清）。守的是「节点顺序 / 谁死在哪一场 / 哪一场掉哪条血」这类**在浏览器里不会报错、只会演错史实**的改动 |
 | `chronicle.test.ts` | `public/data/index.json`、`acts/*.json`、`nodes_ch00.json`、`dlg_ch00.json` | **v2.0 序章五幕的史实刻度（12 条）**：索引声明的幕序与 `seq` 一一对应、幕名按史实排列、每幕都有 `year_label` 且年份严格递增（长廊年代石柱不再硬编码）、章节跨度覆盖 1840—1912；**国运刻度**：每幕 `dynasty_after` 都在 0..100、严格递减、最后一幕归零、单幕跌幅 ≤40（长廊里是「一段一段掉」而不是一次清零）；**终局**：最后节点的收尾对白必须是 `dlg_ch00_final`、终局台词讲到「退位 / 帝制」、全剧任何一句都不许再出现「到此收卷」、第二幕收尾不再带 `end` 动作。守的是甲方那句「只有到最后清王朝覆灭了才能说觉醒年代游戏结束」 | 长廊血条与终局卡的实拍由 `tools/_cdp/hub-dynasty.mjs` 覆盖 |
 | `warAtmosphere.test.ts` | `public/art/bg/bg_strip_jiawu.png`、`src/core/constants.ts`、`src/scenes/LevelScene.ts`、`src/gfx/Backdrop.ts` | **第三幕战场氛围锁（9 条）**：远景条 480×64 / 全图 24 色盘内 / 顶部与可见区亮度上限 / 亮色像素 <120（旧图亮成黄昏旅游照）/ 火光 300~3000 像素（防「一整块红」）/ 船体与烟囱剪影在且可见区无亮黄帆布；`WAR_ATMOSPHERE.acts` 只有第三幕、压暗参数落在「看得清」区间、`DEPTH.vignette < DEPTH.hud`；源码锁 LevelScene 接线（换图先销毁、只给第三幕应用、`jiawu` 分支与贴图加载）与 Backdrop 的回退链 | 守「改回淡紫黄昏帆船」与「把黑暗做成满屏黑噪点」两条复发路径；运行时入口依赖 Phaser，node 环境不加载，接线改用读源码锁（同 `chronicle.test.ts` 锁 `showEnding` 的做法） |

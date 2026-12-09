@@ -13,6 +13,7 @@ import {
   dynastyAfterCleared,
   dynastyAtActEnd,
   dynastyAtActStart,
+  finalDynastyDrop,
   taipingPresetAt,
   type FactionActDef,
   type FactionNodeDef,
@@ -67,6 +68,28 @@ describe('core/factionHealth：国运预设值', () => {
     expect(dynastyAtActStart(acts, 'ch00_act1')).toBe(first);
     expect(dynastyAtActStart(acts, 'ch00_act1')).toBe(dynastyAtActStart(acts, 'ch00_act1'));
     expect(dynastyAfterCleared(acts, actIds)).toBe(0);
+  });
+
+  it('终局血条清零：从最后一幕的开局刻度掉到幕末 0，只由配置推导', () => {
+    const last = actIds[actIds.length - 1];
+    expect(finalDynastyDrop(acts, last)).toEqual({ before: 25, after: 0 });
+    // 起点必须是最后一幕的「开局」刻度，不是幕末 0（否则血条从 0 掉 0，没有清空可看）
+    expect(finalDynastyDrop(acts, last).before).toBe(dynastyAtActStart(acts, last));
+    expect(finalDynastyDrop(acts, last).after).toBe(0);
+    // 换一幕：起点那一幕的开局刻度，终点是它自己的幕末刻度（不是恒 0）
+    expect(finalDynastyDrop(acts, 'ch00_act4')).toEqual({ before: 35, after: 25 });
+    expect(finalDynastyDrop(acts, 'ch00_act1')).toEqual({ before: 100, after: 70 });
+    // 纯函数：同输入同输出
+    expect(finalDynastyDrop(acts, 'ch00_act3')).toEqual(finalDynastyDrop(acts, 'ch00_act3'));
+  });
+
+  it('终局演出的 0 只在局部容器，接线不能写回存档 / progress.dynasty', () => {
+    const src = readSrc('src/scenes/LevelScene.ts');
+    expect(src).toContain('playFinaleBloodDrop');
+    expect(src).toContain('finalDynastyDrop(this.chapterActs');
+    // showEnding 只 push 成就，不许再写 progress.dynasty
+    const ending = src.slice(src.indexOf('private showEnding()'), src.indexOf('private playFinaleBloodDrop'));
+    expect(ending).not.toMatch(/progress\.dynasty|save\.progress\s*=/);
   });
 });
 

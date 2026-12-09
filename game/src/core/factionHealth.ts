@@ -67,6 +67,20 @@ export function dynastyAtActEnd(acts: readonly FactionActDef[], actId: string): 
 }
 
 /**
+ * 终局「清王朝血条清零」演出的唯一真值（v3.39）：起点是**最后一幕的开局刻度**
+ * （第五幕 25），终点是这一幕的幕末刻度 0 —— 1912 年宣统退位，国运归零。
+ *
+ * 为什么不是从 0 掉到 0：幕末 `dynasty_after` 本来就是 0，血条若从 0 起画就没有
+ * 任何「清空」可看。玩家在最后一幕里看着国运从 25 一路耗尽，终局把这段收口演出来。
+ *
+ * 只由幕配置推导，不读写存档：重进终局 / 重打最后一幕看到的永远是同一组数字；
+ * 0 只出现在演出的局部容器里，不污染 `progress.dynasty`。
+ */
+export function finalDynastyDrop(acts: readonly FactionActDef[], lastActId: string): { before: number; after: number } {
+  return { before: dynastyAtActStart(acts, lastActId), after: dynastyAtActEnd(acts, lastActId) };
+}
+
+/**
  * 太平军血条：幕首是 `taiping_start`，走到第 index 个节点时依次套用沿途节点配置的
  * `taiping_after`（绝对值，不是增量）。没有这条血条的幕返回 undefined，
  * HUD 据此整行不显示。`index` 超出节点数时用幕级 `taiping_after` 收口。

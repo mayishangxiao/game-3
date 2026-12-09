@@ -46,7 +46,7 @@ import {
 import { DEFEAT_TEXT } from '../core/defeat';
 import { SHOT_UNLOCK_NODE, YANGWU_SHOT_TOAST, shotTuningFor } from '../core/playerShot';
 import { TAIPING_MAX, TAIPING_NAME } from '../core/taiping';
-import { dynastyAfterCleared, dynastyAtActEnd, dynastyAtActStart, taipingPresetAt, type FactionActDef } from '../core/factionHealth';
+import { dynastyAfterCleared, dynastyAtActEnd, dynastyAtActStart, finalDynastyDrop, taipingPresetAt, type FactionActDef } from '../core/factionHealth';
 import {
   knockScale,
   nextBossShakeReadyAt,
@@ -6433,68 +6433,177 @@ export class LevelScene extends Phaser.Scene {
     hideToast();
     this.dialogue?.hide();
 
-    const c = this.add.container(0, 0).setDepth(DEPTH.overlay + 6).setScrollFactor(0);
-    // 全不透明：0.97 会漏出下层关卡 / 长廊的红色按钮框，在终局黑底上变成一枚
-    // 孤零零的淡红空框（甲方反复报过「空框 / 孤字」）。这里要的是一块干净的收卷底板。
-    c.add(this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 1));
-    c.add(
+    // v3.39：先把清王朝血条从幕末残值演到 0，再放震撼结局。
+    // 血条 0 只在下面的局部容器里出现（见 finalDynastyDrop），不碰存档。
+    this.playFinaleBloodDrop(() => this.renderEndingCard());
+  }
+
+  /**
+   * 终局第一拍：清王朝血条清零（v3.39，甲方「这里应该清空血条」）。
+   *
+   * 复用 `showFactionDrop()` 的战报横条口径：底纹槽 + 填充条 + 数值 + 「血条清零」，
+   * 但终点恒 0、时间拉长、归零瞬间给一次白闪 + 震屏，让「国运耗尽」看得见。
+   * 演出对象全部挂在局部 container，结束即 destroy；存档一个字不动。
+   */
+  private playFinaleBloodDrop(next: () => void): void {
+    const { before, after } = finalDynastyDrop(this.chapterActs, this.act.id);
+    const drop = this.add.container(0, 0).setDepth(DEPTH.overlay + 6).setScrollFactor(0);
+    // 全不透明收卷底板：与结局卡同口径，别漏出下层关卡的红色按钮框。
+    drop.add(this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 1));
+    drop.add(
       this.add
-        .text(VIEW_W / 2, 34, '清 王 朝 覆 灭', {
+        .text(VIEW_W / 2, 56, '末 代 国 运', {
           fontFamily: FONT_UI,
-          fontSize: '20px',
-          color: '#F0C419',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5),
-    );
-    c.add(
-      this.add
-        .text(VIEW_W / 2, 58, '国运归零 · 1912 年 2 月 12 日 · 宣统帝退位', {
-          fontFamily: FONT_UI,
-          fontSize: '11px',
+          fontSize: '16px',
           color: '#C2BCD1',
         })
         .setOrigin(0.5),
     );
-    c.add(
+
+    const barW = 280;
+    const barX = VIEW_W / 2 - barW / 2;
+    const barY = 124;
+    drop.add(
       this.add
-        .text(
-          VIEW_W / 2,
-          76,
-          [
-            '两千一百三十二年的君主专制，',
-            '在这一纸诏书上结束。',
-            '',
-            '从虎门的硝烟，到天京的火；',
-            '从江南的机器，到菜市口的血；',
-            '再到武昌城头那一声枪响——',
-            '七十二年，中国人一直在找出路。',
-          ].join('\n'),
-          {
-            fontFamily: FONT_UI,
-            fontSize: '12px',
-            color: '#F2EDE4',
-            align: 'center',
-            lineSpacing: 4,
-          },
-        )
-        .setOrigin(0.5, 0),
+        .rectangle(barX, barY, barW, 14, PALETTE.ink, 1)
+        .setOrigin(0, 0.5)
+        .setStrokeStyle(1, PALETTE.greyPlum),
     );
-    c.add(
-      this.add
-        .text(VIEW_W / 2, 222, '帝制终结了，可路还长。《觉醒年代》全篇终 · 1840—1912', {
+    const fill = this.add
+      .rectangle(barX + 1, barY, Math.max(1, (barW * before) / DYNASTY_MAX), 12, PALETTE.redBright)
+      .setOrigin(0, 0.5);
+    drop.add(fill);
+    const number = this.add
+      .text(barX + barW, barY + 20, `清王朝 ${before} / ${DYNASTY_MAX}`, {
+        fontFamily: FONT_UI,
+        fontSize: '11px',
+        color: '#F0C419',
+      })
+      .setOrigin(1, 0.5);
+    drop.add(number);
+    const caption = this.add
+      .text(VIEW_W / 2, barY + 48, '宣统三年 · 国运将尽', {
+        fontFamily: FONT_UI,
+        fontSize: '11px',
+        color: '#948DAB',
+      })
+      .setOrigin(0.5);
+    drop.add(caption);
+
+    // 血条从残值掉到 0：慢一点，最后一段要看得见是怎么没的。
+    const dropMs = 1700;
+    this.tweens.add({
+      targets: fill,
+      width: Math.max(1, (barW * after) / DYNASTY_MAX),
+      duration: dropMs,
+      ease: 'Quad.easeInOut',
+      onUpdate: () => {
+        const now = Math.round((fill.width / barW) * DYNASTY_MAX);
+        number.setText(`清王朝 ${now} / ${DYNASTY_MAX}`);
+      },
+      onComplete: () => {
+        fill.setFillStyle(PALETTE.greyPlum);
+        number.setText('清王朝 0 / 100').setColor('#E85C4A');
+        caption.setText('1912 年 2 月 12 日 · 宣统帝退位').setColor('#F2EDE4');
+        // 归零那一下：白闪 + 震屏，落点在血条上而不是切场景（不切 alive、不触发战败链）。
+        this.cameras.main.flash(260, 242, 237, 228);
+        this.cameras.main.shake(420, 0.012);
+      },
+    });
+
+    this.time.delayedCall(dropMs + 1100, () => {
+      drop.destroy();
+      next();
+    });
+  }
+
+  /**
+   * 终局第二拍：震撼结局卡。标题先以大号淡入收回，正文逐行浮现，
+   * 落款与按钮最后出现——不再是一整块静态文字。
+   */
+  private renderEndingCard(): void {
+    const c = this.add.container(0, 0).setDepth(DEPTH.overlay + 6).setScrollFactor(0);
+    // 全不透明：0.97 会漏出下层关卡 / 长廊的红色按钮框，在终局黑底上变成一枚
+    // 孤零零的淡红空框（甲方反复报过「空框 / 孤字」）。这里要的是一块干净的收卷底板。
+    c.add(this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 1));
+
+    const title = this.add
+      .text(VIEW_W / 2, 34, '清 王 朝 覆 灭', {
+        fontFamily: FONT_UI,
+        fontSize: '20px',
+        color: '#F0C419',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setScale(1.7)
+      .setAlpha(0);
+    c.add(title);
+    this.tweens.add({
+      targets: title,
+      scale: 1,
+      alpha: 1,
+      duration: 620,
+      ease: 'Back.easeOut',
+    });
+    this.cameras.main.flash(180, 240, 196, 25);
+    this.cameras.main.shake(360, 0.009);
+
+    const date = this.add
+      .text(VIEW_W / 2, 58, '国运归零 · 1912 年 2 月 12 日 · 宣统帝退位', {
+        fontFamily: FONT_UI,
+        fontSize: '11px',
+        color: '#C2BCD1',
+      })
+      .setOrigin(0.5)
+      .setAlpha(0);
+    c.add(date);
+    this.tweens.add({ targets: date, alpha: 1, duration: 400, delay: 500 });
+
+    const lines = [
+      '两千一百三十二年的君主专制，',
+      '在这一纸诏书上结束。',
+      '',
+      '从虎门的硝烟，到天京的火；',
+      '从江南的机器，到菜市口的血；',
+      '再到武昌城头那一声枪响——',
+      '七十二年，中国人一直在找出路。',
+    ];
+    lines.forEach((line, i) => {
+      if (!line) return;
+      const row = this.add
+        .text(VIEW_W / 2, 76 + i * 18, line, {
           fontFamily: FONT_UI,
-          fontSize: '10px',
-          color: '#948DAB',
+          fontSize: '12px',
+          color: '#F2EDE4',
+          align: 'center',
         })
-        .setOrigin(0.5),
-    );
-    this.endingButton(c, VIEW_W / 2 - 58, VIEW_H - 20, 96, 20, '返回主菜单', () => {
+        .setOrigin(0.5, 0)
+        .setAlpha(0);
+      c.add(row);
+      this.tweens.add({ targets: row, alpha: 1, duration: 360, delay: 680 + i * 220 });
+    });
+
+    const footer = this.add
+      .text(VIEW_W / 2, 222, '帝制终结了，可路还长。《觉醒年代》全篇终 · 1840—1912', {
+        fontFamily: FONT_UI,
+        fontSize: '10px',
+        color: '#948DAB',
+      })
+      .setOrigin(0.5)
+      .setAlpha(0);
+    c.add(footer);
+    this.tweens.add({ targets: footer, alpha: 1, duration: 400, delay: 2200 });
+
+    const left = this.endingButton(c, VIEW_W / 2 - 58, VIEW_H - 20, 96, 20, '返回主菜单', () => {
       this.scene.start('Title');
     });
-    this.endingButton(c, VIEW_W / 2 + 58, VIEW_H - 20, 96, 20, '留在长廊', () => {
+    const right = this.endingButton(c, VIEW_W / 2 + 58, VIEW_H - 20, 96, 20, '留在长廊', () => {
       this.scene.start('Hub', { chapterId: this.act.chapter_id });
     });
+    for (const btn of [left, right]) {
+      btn.setAlpha(0);
+      this.tweens.add({ targets: btn, alpha: 1, duration: 360, delay: 2400 });
+    }
   }
 
   private endingButton(
@@ -6505,20 +6614,22 @@ export class LevelScene extends Phaser.Scene {
     h: number,
     label: string,
     onClick: () => void,
-  ): void {
+  ): Phaser.GameObjects.Container {
+    // 整枚按钮收进一个小容器：结局卡要逐枚淡入，tween 容器即可，
+    // 不必分别记 rect 与 text 两个引用（漏一个就会出现「字先冒出来」）。
+    const btn = this.add.container(x, y).setScrollFactor(0);
     const rect = this.add
-      .rectangle(x, y, w, h, PALETTE.redDark, 0.95)
+      .rectangle(0, 0, w, h, PALETTE.redDark, 0.95)
       .setStrokeStyle(1, PALETTE.ink)
-      .setScrollFactor(0)
       .setInteractive({ useHandCursor: true });
     const text = this.add
-      .text(x, y, label, { fontFamily: FONT_UI, fontSize: '10px', color: '#F2EDE4' })
-      .setOrigin(0.5)
-      .setScrollFactor(0);
-    parent.add(rect);
-    parent.add(text);
+      .text(0, 0, label, { fontFamily: FONT_UI, fontSize: '10px', color: '#F2EDE4' })
+      .setOrigin(0.5);
+    btn.add([rect, text]);
+    parent.add(btn);
     rect.on('pointerdown', onClick);
     text.setInteractive({ useHandCursor: true }).on('pointerdown', onClick);
+    return btn;
   }
 
   /* ==================== 主循环 ==================== */
