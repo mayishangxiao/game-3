@@ -440,6 +440,32 @@ describe('双舰交锋剧本（v2.6：致远撞吉野）', () => {
     expect(duel.finale.title).toContain('吉野');
   });
 
+  it('出发前全屏伤害剧情杀 + 撞击放慢（v3.36）：配置与演出都接上', () => {
+    const finale = duel.finale as typeof duel.finale & {
+      charge_ms?: number;
+      barrage?: { title: string; warn: string; hit: string; hp_mult: number; warn_ms: number; hold_ms: number };
+    };
+    expect(finale.charge_ms, '撞击必须走数据时长，别再写死 900ms').toBeGreaterThanOrEqual(2000);
+    const b = finale.barrage;
+    expect(b, '致远起航前必须有全屏伤害剧情杀').toBeTruthy();
+    expect(b!.title).toMatch(/齐射|全屏/);
+    expect(b!.warn.length).toBeGreaterThan(0);
+    expect(b!.hit.length).toBeGreaterThan(0);
+    expect(b!.hp_mult).toBe(3);
+    expect(b!.warn_ms).toBeGreaterThanOrEqual(1200);
+    expect(b!.hold_ms).toBeGreaterThanOrEqual(600);
+
+    const scene = readFileSync(join(ROOT, 'src', 'scenes', 'LevelScene.ts'), 'utf8');
+    expect(scene).toContain('f.barrage');
+    expect(scene).toContain('f.charge_ms');
+    expect(scene).toContain("finaleStage = 'barrage'");
+    expect(scene).toContain("finaleStage = 'strike'");
+    expect(scene).toContain("finaleStage = 'charge'");
+    expect(scene).toContain('this.player.hp = 0');
+    // 剧情杀只让血条归零，不能切 alive——否则 finish 放开 nodeBusy 后会再走一次战败链
+    expect(scene).not.toContain('this.player.alive = false');
+  });
+
   it('引擎接线：LevelScene 读 ship_duel 播对照卡与撞舰，Enemy 有阶段回调', () => {
     const scene = readFileSync(join(ROOT, 'src', 'scenes', 'LevelScene.ts'), 'utf8');
     const enemy = readFileSync(join(ROOT, 'src', 'entities', 'Enemy.ts'), 'utf8');

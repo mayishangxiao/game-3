@@ -10,7 +10,9 @@
 //   ④ （v2.6）Boss 实体真的拿到 `ship_yoshino_*` 6 帧，而不是静默回落成
 //      第一幕英舰贴图或矩形占位形体 —— 读 `rig.shipKeys` 才算数；
 //   ⑤ （v2.6）海战带 `ship_duel`：开场对照卡、交锋阶段播报、致远撞吉野的撞舰
-//      收尾都由数据驱动，不能只是「换了个 Boss 名字」。
+//      收尾都由数据驱动，不能只是「换了个 Boss 名字」；
+//   ⑥ （v3.36）撞击出发前先播全屏齐射剧情杀（伤害数字 = 生命上限 ×3），
+//      撞击时长走数据且 >= 2 秒，不能再一闪而过。
 //
 // 用法：node tools/_cdp/jiawu-sea.mjs "<edgePath>" [staticDir|baseUrl] [outDir]
 import { spawn } from 'node:child_process';
@@ -148,7 +150,7 @@ try {
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
     await sleep(320);
   };
-  await tap(480, 270);
+  await tap(480, 270); await tap(480, 270); // v3.21 起整屏卡两段式，第一下只亮「再点一次跳过」
   await sleep(600);
 
   // v2.6：情境卡之后紧跟一张「致远 vs 吉野」双舰对照卡，先拍再点掉。
@@ -173,7 +175,7 @@ try {
   report.checks.compareCardShown = duelInfo.overlay.includes('致远') && duelInfo.overlay.includes('吉野')
     && duelInfo.overlay.includes('舰体规模') && duelInfo.introOpen;
   await shot('sea-compare-card.png');
-  await tap(480, 270);
+  await tap(480, 270); await tap(480, 270); // v3.21 起整屏卡两段式，第一下只亮「再点一次跳过」
   await sleep(500);
   await drainDialogue();
   await sleep(500);
@@ -348,14 +350,39 @@ try {
   await shot('sea-presence-tiers.png');
 
   /* ---------------- 4. v2.6 撞舰收尾：清空 Boss 后播「致远撞向吉野」 ---------------- */
-  // 用场景调试入口直接清场（吉野没有 final_strike，不会走半血剧情杀），触发
-  // onBossPhaseCleared → playShipFinale。读 finaleStage 判到达了 impact 那一拍。
+  // 用场景调试入口直接清场（吉野没有半血 final_strike；v3.36 的剧情杀在收尾里），触发
+  // onBossPhaseCleared → playShipFinale。读 finaleStage 判到达 strike / impact 两拍。
   await evaluate(`(() => {
     const l = window.__dshGame.scene.getScene('Level');
     l.enemies.forEach(e => { e.hp = 0; e.alive = false; });
     return true;
   })()`);
-  await waitFor(() => evaluate(`window.__dshGame.scene.getScene('Level').finaleStage === 'impact'`), 8000, 'finale impact');
+  // v3.36：撞击出发前先播全屏伤害剧情杀，探针必须拍到 'strike' 这一拍。
+  await waitFor(() => evaluate(`window.__dshGame.scene.getScene('Level').finaleStage === 'strike'`), 12000, 'finale barrage strike');
+  const barrageInfo = await evaluate(`(() => {
+    const l = window.__dshGame.scene.getScene('Level');
+    const o = document.getElementById('dom-overlay');
+    return {
+      stage: l.finaleStage,
+      hp: l.player.hp,
+      alive: l.player.alive,
+      chargeMs: l.finaleChargeMs,
+      overlay: o && o.style.display !== 'none' ? (o.innerText || '') : '',
+    };
+  })()`);
+  report.snapshots.barrage = barrageInfo;
+  report.checks.barrageReached = barrageInfo.stage === 'strike';
+  report.checks.barrageScriptKill = barrageInfo.hp === 0 && barrageInfo.alive === true;
+  report.checks.barrageDamageText = /-\d+/.test(barrageInfo.overlay) && barrageInfo.overlay.includes('齐射');
+  report.checks.chargeSlowed = barrageInfo.chargeMs >= 2000;
+  await shot('sea-finale-barrage.png');
+
+  // 撞击中途再拍一张：要能看见致远已经在海上推进，而不是 900ms 一闪而过。
+  await waitFor(() => evaluate(`window.__dshGame.scene.getScene('Level').finaleStage === 'charge'`), 8000, 'finale charge');
+  report.checks.chargeStageVisible = await evaluate(`window.__dshGame.scene.getScene('Level').finaleStage === 'charge'`);
+  await shot('sea-finale-charge.png');
+
+  await waitFor(() => evaluate(`window.__dshGame.scene.getScene('Level').finaleStage === 'impact'`), 20000, 'finale impact');
   const finaleInfo = await evaluate(`(() => {
     const l = window.__dshGame.scene.getScene('Level');
     const o = document.getElementById('dom-overlay');

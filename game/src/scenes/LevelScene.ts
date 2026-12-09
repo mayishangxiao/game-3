@@ -557,8 +557,14 @@ export class LevelScene extends Phaser.Scene {
   private duelPhasesShown = new Set<number>();
   /** 撞舰收束只放一次（Boss 清空判定每帧都会命中） */
   private finalePlayed = false;
-  /** 撞舰演出阶段，只给探针与截图脚本读 */
-  finaleStage: 'none' | 'charge' | 'impact' | 'done' = 'none';
+  /**
+   * 撞舰演出阶段，只给探针与截图脚本读。
+   * v3.36 起先播出发前的全屏齐射剧情杀：'barrage'（预警）→ 'strike'（落弹）→
+   * 'charge'（致远冲刺）→ 'impact' → 'done'。旧探针只等 'impact'，不会受影响。
+   */
+  finaleStage: 'none' | 'barrage' | 'strike' | 'charge' | 'impact' | 'done' = 'none';
+  /** 本次撞舰实际采用的冲刺时长（ms），给探针验证「不是 900ms 一闪而过」 */
+  finaleChargeMs = 0;
 
   constructor() {
     super('Level');
@@ -727,6 +733,7 @@ export class LevelScene extends Phaser.Scene {
     this.duelPhasesShown.clear();
     this.finalePlayed = false;
     this.finaleStage = 'none';
+    this.finaleChargeMs = 0;
     this.seaTiles.clear();
     this.shipTimer = 0;
     this.shipMoving = false;
@@ -2573,6 +2580,7 @@ export class LevelScene extends Phaser.Scene {
     this.duelPhasesShown.clear();
     this.finalePlayed = false;
     this.finaleStage = 'none';
+    this.finaleChargeMs = 0;
     this.enemyLevel = Number(node.params.recommended_level ?? this.save.player.level);
 
     // 先清理上一节点的实体，再构建/保留地图。
@@ -4417,7 +4425,7 @@ export class LevelScene extends Phaser.Scene {
   private playShipFinale(duel: ShipDuelDef, onDone: () => void): void {
     if (this.finalePlayed) return;
     this.finalePlayed = true;
-    this.finaleStage = 'charge';
+    this.finaleStage = 'barrage';
     this.nodeBusy = true;
     // 摇杆的隐藏由 updateWorld 里的 `!this.pendingCardTap` 决定，而那行 setControlsVisible
     // 又在 introOpen 的 return **之前**执行——所以光立 introOpen 挡不住，必须先把
@@ -4431,23 +4439,52 @@ export class LevelScene extends Phaser.Scene {
     this.dialogue?.hide();
 
     const f = duel.finale;
+    const barrage = f.barrage;
+    // 甲方反馈「撞击速度太快，玩家看不见」：时长走数据，旧 900ms 只做兜底下限。
+    this.finaleChargeMs = Math.max(1800, Math.round(f.charge_ms ?? 2600));
     const c = this.add.container(0, 0).setDepth(DEPTH.overlay).setScrollFactor(0);
-    c.add(this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 0.82).setScrollFactor(0));
+    // v3.36：压暗层先不铺满，出发前的全屏齐射得让玩家看见战场；进入撞击再压到 0.82。
+    const veil = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 0).setScrollFactor(0);
     // 海平线：两舰都坐在同一条线上，撞击才读得出来
-    c.add(this.add.rectangle(VIEW_W / 2, 168, VIEW_W, 2, PALETTE.greyPlum, 0.5).setScrollFactor(0));
+    const horizon = this.add.rectangle(VIEW_W / 2, 168, VIEW_W, 2, PALETTE.greyPlum, 0.5).setScrollFactor(0).setAlpha(0);
     // 吉野在右舷挨撞：用带伤帧；致远用冲刺帧从左边冲进来
-    const foe = this.add.image(342, 162, YOSHINO_TEX[4] as string).setOrigin(0.5, 1).setScale(duel.enemy.scale).setScrollFactor(0);
-    const ally = this.add.image(20, 162, ZHIYUAN_TEX[2] as string).setOrigin(0.5, 1).setScale(duel.ours.scale).setScrollFactor(0);
-    c.add([foe, ally]);
+    const foe = this.add
+      .image(342, 162, YOSHINO_TEX[4] as string)
+      .setOrigin(0.5, 1)
+      .setScale(duel.enemy.scale)
+      .setScrollFactor(0)
+      .setAlpha(0);
+    const ally = this.add
+      .image(20, 162, ZHIYUAN_TEX[2] as string)
+      .setOrigin(0.5, 1)
+      .setScale(duel.ours.scale)
+      .setScrollFactor(0)
+      .setAlpha(0);
+    c.add([veil, horizon, foe, ally]);
 
     const textLines = f.lines
       .map((l) => `<div style="margin:3px 0;line-height:1.4;">${l}</div>`)
       .join('');
     showOverlay(
-      `<div style="position:absolute;left:0;top:22px;width:100%;text-align:center;color:#F0C419;font-weight:bold;font-size:20px;">${f.title}</div>
-       <div id="dom-finale-lines" style="position:absolute;left:70px;right:70px;top:190px;color:#F4EEDC;font-size:13px;text-align:center;">${textLines}</div>
-       <div id="dom-hint" style="position:absolute;left:0;top:254px;width:100%;text-align:center;color:#F0C419;font-size:13px;">${f.hint ?? '点击继续'}</div>`,
+      `<div id="dom-finale-title" style="position:absolute;left:0;top:22px;width:100%;text-align:center;color:#F0C419;font-weight:bold;font-size:20px;">${barrage?.title ?? f.title}</div>
+       <div id="dom-finale-lines" style="position:absolute;left:70px;right:70px;top:166px;color:#F4EEDC;font-size:13px;text-align:center;">${
+         barrage
+           ? `<div id="dom-finale-warn" style="margin:3px 0;line-height:1.4;color:#E85C4A;">${barrage.warn}</div>`
+           : textLines
+       }</div>
+       <div id="dom-hint" style="position:absolute;left:0;top:254px;width:100%;text-align:center;color:#F0C419;font-size:13px;">${
+         barrage ? '吉野号正在齐射……' : (f.hint ?? '点击继续')
+       }</div>`,
     );
+    const showFinaleLines = (): void => {
+      // 标题也要切回撞击标题：全屏齐射的标题留在撞击画面上，实拍里像两套演出叠着。
+      const title = document.getElementById('dom-finale-title');
+      if (title) title.textContent = f.title;
+      const lines = document.getElementById('dom-finale-lines');
+      if (lines) lines.innerHTML = textLines;
+      const hint = document.getElementById('dom-hint');
+      if (hint) hint.textContent = f.hint ?? '点击继续';
+    };
 
     const finish = () => {
       if (this.finaleStage === 'done') return;
@@ -4462,35 +4499,81 @@ export class LevelScene extends Phaser.Scene {
       onDone();
     };
 
-    // 致远冲向吉野：0.9s 的加速冲刺，撞上那帧切白光 + 长震屏
-    this.tweens.add({
-      targets: ally,
-      x: 296,
-      duration: 900,
-      ease: 'Cubic.easeIn',
-      onComplete: () => {
-        this.finaleStage = 'impact';
-        this.cameras.main.shake(420, 0.012);
-        // 白光别拉满到 alpha 1：那会把两舰与台词一起冲成一片白（实拍撞见过），
-        // 0.82 起淡出既能读出「撞上了」，又看得见致远顶在吉野舷侧。
-        const flash = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, 0xffffff, 0.82)
+    const startCharge = (): void => {
+      this.finaleStage = 'charge';
+      showFinaleLines();
+      this.tweens.add({ targets: veil, fillAlpha: 0.82, duration: 520 });
+      this.tweens.add({ targets: [horizon, foe, ally], alpha: 1, duration: 420 });
+      // 致远冲向吉野：时长由 ship_duel.finale.charge_ms 给出，缓入缓出让整段位移看得清。
+      this.tweens.add({
+        targets: ally,
+        x: 296,
+        duration: this.finaleChargeMs,
+        ease: 'Sine.easeInOut',
+        onComplete: () => {
+          this.finaleStage = 'impact';
+          this.cameras.main.shake(420, 0.012);
+          audio.cannonAftermath();
+          // 白光别拉满到 alpha 1：那会把两舰与台词一起冲成一片白（实拍撞见过），
+          // 0.82 起淡出既能读出「撞上了」，又看得见致远顶在吉野舷侧。
+          const flash = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, 0xffffff, 0.82)
+            .setScrollFactor(0)
+            .setDepth(DEPTH.overlay + 1);
+          c.add(flash);
+          this.tweens.add({
+            targets: flash,
+            alpha: 0,
+            duration: 550,
+            ease: 'Quad.easeOut',
+            onComplete: () => flash.destroy(),
+          });
+          foe.setTint(0xff8a6a);
+          // 撞击后给玩家一拍看最后一句话，再允许点掉
+          this.time.delayedCall(650, () => {
+            this.pendingCardTap = finish;
+          });
+        },
+      });
+    };
+
+    if (barrage) {
+      // 出发前的全屏伤害剧情杀：预警 → 齐射落下 → 伤害数字停留 → 才让致远起航。
+      // 血条只归零、不切 alive：finish() 放开 nodeBusy 后 update 会以「玩家已死」
+      // 再走一次战败链，撞舰演完又死一遍（实拍会撞出两张全屏卡）。
+      const dmg = Math.ceil(this.player.maxHp * barrage.hp_mult);
+      this.tweens.add({ targets: veil, fillAlpha: 0.55, duration: 420 });
+      this.time.delayedCall(Math.max(600, barrage.warn_ms), () => {
+        if (this.finaleStage !== 'barrage') return;
+        this.finaleStage = 'strike';
+        audio.cannonAftermath();
+        this.cameras.main.shake(760, 0.018);
+        const flash = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, 0xffffff, 0.92)
           .setScrollFactor(0)
           .setDepth(DEPTH.overlay + 1);
         c.add(flash);
         this.tweens.add({
           targets: flash,
           alpha: 0,
-          duration: 550,
+          duration: 720,
           ease: 'Quad.easeOut',
           onComplete: () => flash.destroy(),
         });
-        foe.setTint(0xff8a6a);
-        // 撞击后给玩家一拍看最后一句话，再允许点掉
-        this.time.delayedCall(650, () => {
-          this.pendingCardTap = finish;
-        });
-      },
-    });
+        const lines = document.getElementById('dom-finale-lines');
+        if (lines) {
+          lines.innerHTML =
+            `<div style="margin:3px 0;line-height:1.4;color:#F0C419;font-size:26px;font-weight:bold;">-${dmg}</div>` +
+            `<div style="margin:3px 0;line-height:1.4;color:#F4EEDC;">${barrage.hit}</div>` +
+            `<div style="margin:3px 0;line-height:1.4;color:#C2BCD1;font-size:11px;">${
+              barrage.note ?? `超过生命上限（${this.player.maxHp}）的 ${barrage.hp_mult} 倍`
+            }</div>`;
+        }
+        this.player.hp = 0;
+        this.time.delayedCall(Math.max(300, barrage.hold_ms), startCharge);
+      });
+    } else {
+      startCharge();
+    }
+
     const bg = this.add
       .rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 0.001)
       .setScrollFactor(0)

@@ -181,6 +181,33 @@ export interface ShipFinaleDef {
   title: string;
   lines: string[];
   hint?: string;
+  /**
+   * 撞舰出发前的全屏伤害剧情杀（v3.36）。
+   *
+   * 甲方原话：「致远舰撞击出发前添加全屏伤害剧情杀」。
+   * 用敌舰齐射覆盖整屏、伤害数字按玩家生命上限的倍数显示，先把「为什么只剩撞上去」
+   * 演清楚，再让致远带伤冲出去。血条只归零、不切 `alive`，避免结算时误触战败链。
+   */
+  barrage?: ShipBarrageDef;
+  /** 撞击冲刺时长（ms）。旧版写死 900ms，甲方反馈「太快，玩家看不见」。 */
+  charge_ms?: number;
+}
+
+/** 撞舰出发前的全屏齐射剧情杀。时间点与文案都在节点数据里，演出代码不写死。 */
+export interface ShipBarrageDef {
+  title: string;
+  /** 预警行：全屏压暗时出现 */
+  warn: string;
+  /** 命中行：白光与伤害数字落下时出现 */
+  hit: string;
+  /** 伤害数字下方的小字，缺省用「超过生命上限的 N 倍」 */
+  note?: string;
+  /** 伤害 = 玩家最大生命 × 此倍数；剧情数字，不走 Player.takeDamage() */
+  hp_mult: number;
+  /** 预警持续多久才落下（ms） */
+  warn_ms: number;
+  /** 伤害数字停留多久再进入撞击（ms） */
+  hold_ms: number;
 }
 
 /**

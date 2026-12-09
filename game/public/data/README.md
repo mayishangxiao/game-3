@@ -125,7 +125,7 @@ dungeons[].unlock_act  ──▶ index.chapters[0].acts 里真实存在的幕 id
 > **海战图（`map_ch00_act3_sea.json`）是第二套图集，不是 `tp_act2`**：它的 `tileset` 是 `tp_sea`，
 > 瓦片在 `public/art/tiles/sea/`（24 块：海面 / 甲板 / 舷墙 / 舰炮 / 沉船），由 `tools/gen_sea_tiles.py` 生成。
 > 可走区只有中间一条甲板（col 4..19 × row 6..12），四周与上下都是不可走的海面；
-> `boss_anchor` 把吉野号钉在右舷外，保证玩家近战 60px 够得着它（默认的右端 −100px 会让它飘在 90 多像素外）。第三幕海战节点 `nd_1894_jiawu_battle` 还带 `ship_duel`：双舰对照卡（五项实力对比）/ 逐阶段交锋 / 致远撞向吉野的撞舰收尾，全部数据驱动。
+> `boss_anchor` 把吉野号钉在右舷外，保证玩家近战 60px 够得着它（默认的右端 −100px 会让它飘在 90 多像素外）。第三幕海战节点 `nd_1894_jiawu_battle` 还带 `ship_duel`：双舰对照卡（五项实力对比）/ 逐阶段交锋 / 致远撞向吉野的撞舰收尾，全部数据驱动。`ship_duel.finale.charge_ms`（v3.36）控制撞击冲刺时长（2600ms，旧版写死 900ms 太快）；`ship_duel.finale.barrage` 是起航前的全屏齐射剧情杀：`hp_mult=3`、`warn_ms=1800`、`hold_ms=1100`，文案与伤害数字都由场景读这段配置演出。
 > **v1.2**：`objects[]` 只放 `kind:'prop'` 静态布景，禁止第一幕的 `pickup/crate` 鸦片箱；
 > 装饰层也不再摆放 `tp_deco_crate` 木箱瓦片。生成器与 `tests/data.test.ts` 双重断言。
 
