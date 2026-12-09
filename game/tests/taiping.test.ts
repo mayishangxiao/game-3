@@ -212,8 +212,11 @@ describe('每一幕的参战方与胜负', () => {
     expect(groups.filter((g) => mobIds.has(g.enemy)).map((g) => g.count)).toEqual([
       8, 6, 6, 6, 8, 8, 6, 8, 8, 10, 8, 6,
     ]);
-    // 翻倍只落在小兵身上：正规军 / 远程 / 精英仍按原配置出场
+    // 翻倍只落在小兵身上：正规军 / 远程 / 精英仍按原配置出场。
+    // v3.38 金田第 2、3 波各加 1 只清军鸟枪兵（远程弹幕来源），同样不参与翻倍。
     expect(groups.filter((g) => !mobIds.has(g.enemy)).map((g) => `${g.enemy}:${g.count}`)).toEqual([
+      'en_qing_rifleman:1',
+      'en_qing_rifleman:1',
       'en_uk_infantry:2',
       'en_qing_cavalry:2',
       'en_uk_grenadier:2',

@@ -733,6 +733,9 @@ export function unitArtOf(enemyId: string): string {
       return 'uk_grenadier';
     case 'en_qing_batou':
       return 'qing_batou';
+    // v3.38 新增的清军鸟枪兵：穿湘军洋枪队的号衣，和绿营兵一眼分得开。
+    case 'en_qing_rifleman':
+      return 'xiang_rifle';
     case 'en_qing_cavalry':
       return 'qing_cavalry';
     case 'en_boss_xiangarmy_a':

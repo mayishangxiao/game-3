@@ -160,6 +160,7 @@ import {
 } from '../core/dungeon';
 import { isNpcInteractable, shouldPlayOutro } from '../core/sceneDialogue';
 import { songIdOfAct } from '../core/bgm';
+import { enemyVolleyOf, enemyVolleyOffsets } from '../core/enemyVolley';
 import { audio } from '../systems/AudioKit';
 import { bgm } from '../systems/Bgm';
 import { getSave, persist, schedulePersist } from './BootScene';
@@ -6145,20 +6146,28 @@ export class LevelScene extends Phaser.Scene {
     const dx = tx - e.x;
     const dy = ty - e.y;
     const len = Math.hypot(dx, dy) || 1;
-    const speed = 170;
-    const rect = this.add
-      .rectangle(e.x, e.y, 5, 5, PALETTE.redBright)
-      .setDepth(DEPTH.projectile);
-    this.projectiles.push({
-      obj: rect,
-      vx: (dx / len) * speed,
-      vy: (dy / len) * speed,
-      damage: e.atk * e.auraMult,
-      fromPlayer: false,
-      pierce: 0,
-      life: 2.2,
-      crit: false,
-    });
+    const dirX = dx / len;
+    const dirY = dy / len;
+    // v3.38：密度与伤害折算走 core/enemyVolley.ts 唯一真值。
+    // 以前这里写死单发 170px/s，甲方反馈「小兵弹幕比较少」；两发平行齐射、
+    // 每发 0.72 倍伤害（合计 1.44 倍），看得见但不至于秒人。
+    const volley = enemyVolleyOf(this.cfg);
+    const offsets = enemyVolleyOffsets(volley);
+    for (const off of offsets) {
+      const rect = this.add
+        .rectangle(e.x - dirY * off, e.y + dirX * off, 5, 5, PALETTE.redBright)
+        .setDepth(DEPTH.projectile);
+      this.projectiles.push({
+        obj: rect,
+        vx: dirX * volley.speed,
+        vy: dirY * volley.speed,
+        damage: e.atk * e.auraMult * volley.damage_scale,
+        fromPlayer: false,
+        pierce: 0,
+        life: 2.2,
+        crit: false,
+      });
+    }
   }
 
   private updateProjectiles(dt: number): void {

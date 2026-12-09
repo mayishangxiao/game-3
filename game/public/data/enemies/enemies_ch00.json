@@ -187,6 +187,29 @@
    }
   },
   {
+   "id": "en_qing_rifleman",
+   "name": "清军鸟枪兵",
+   "tier": "ranged",
+   "hp_base": 48,
+   "atk_base": 11,
+   "def_base": 2,
+   "spd": 0.6,
+   "ai_params": {
+    "detect_radius": 165,
+    "attack_range": 175,
+    "attack_windup_ms": 560,
+    "attack_cooldown_ms": 620
+   },
+   "frames": 43,
+   "atlas": "placeholder",
+   "boss_phases": null,
+   "color": "#6B4A2F",
+   "size": {
+    "w": 24,
+    "h": 32
+   }
+  },
+  {
   "id": "en_qing_cavalry",
   "name": "清军马队",
   "tier": "standard",

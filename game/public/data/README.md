@@ -8,13 +8,13 @@
 | 路径 | 内容 | 数量 | 主键 |
 | --- | --- | --- | --- |
 | `index.json` | 游戏索引：章列表与每章已实现的 `acts`（本期只有 ch00，五幕都已完成；旧字段 `acts_planned` 已删除） | 1 章 | `chapters[].id` |
-| `config.json` | **数值唯一真相**：经验曲线、HP/攻/防公式、伤害与闪避、**`damage.player_damage_mult`（我方出手总体倍率）**、等级系数、4 把武器、敌人档位（含 Boss HP）、10 条词条、品质倍率、知识加成、战斗反馈、UI、**`ui.portraits`（说话人 → 立绘路径）** | — | `weapons[].id` `affixes[].id` |
+| `config.json` | **数值唯一真相**：经验曲线、HP/攻/防公式、伤害与闪避、**`damage.player_damage_mult`（我方出手总体倍率）**、等级系数、4 把武器、敌人档位（含 Boss HP）、10 条词条、品质倍率、知识加成、战斗反馈、UI、**`ui.portraits`（说话人 → 立绘路径）**、**`enemy_volley`（v3.38 敌方弹幕密度：发数 / 间隔 / 伤害折算 / 弹速）** | — | `weapons[].id` `affixes[].id` |
 | `chapters/ch00.json` | 章节元数据：名称、年代、主角链、长廊地图、完成度权重 | 1 | `id` |
 | `acts/ch00_act1.json` `acts/ch00_act2.json` `acts/ch00_act3.json` `acts/ch00_act4.json` `acts/ch00_act5.json` | 幕定义：`events[]` `nodes[]` `map_refs[]` 顺序、原型（主/次）、首通奖励、`exp_base`、**`year_label`（长廊年代石柱）**、**`dynasty_after`（通关后国运落在几）** | 5 | `id` |
 | `nodes/nodes_ch00.json` | 节点（关卡内的一次挑战）：`type` = explore/combat/cutscene/choice/escort/management + `params` | 20 | `id` |
 | `events/events_ch00.json` | 历史事件卡（图鉴条目 + 关卡题材）：时间、地点、人物、文献、结果、五要素核对 | 21 | `id` |
 | `knowledge/knowledge_all.json` | 知识卡：摘要/详解/出处/标签/**`links`（因果边，图谱玩法就靠它，只能指向事件卡 id）** | 22 | `id` |
-| `enemies/enemies_ch00.json` | 敌人：`tier` `hp_base` `atk_base` `def_base` `spd` `ai_params`（`attack_cooldown_ms` = 出手间隔）、`boss_phases`、**`final_strike`（Boss 半血剧情杀）**、`color` `size`、**`ship_art`（`body:'ship'` 时选 6 帧贴图集：`steamfrigate` 第一幕英舰 / `yoshino` 第三幕日舰吉野号；缺省回落英舰帧）** | 23 | `id` |
+| `enemies/enemies_ch00.json` | 敌人：`tier` `hp_base` `atk_base` `def_base` `spd` `ai_params`（`attack_cooldown_ms` = 出手间隔）、`boss_phases`、**`final_strike`（Boss 半血剧情杀）**、`color` `size`、**`ship_art`（`body:'ship'` 时选 6 帧贴图集：`steamfrigate` 第一幕英舰 / `yoshino` 第三幕日舰吉野号；缺省回落英舰帧）** | 24 | `id` |
 | `equipment/items_base.json` | 装备模板：`slot` `quality` `stat` `base_value` `quality_multiplier` `source`，武器模板可选 `weapon_ref`（指向 `config.json.weapons`，进关卡真的换武器；见 `design/03_systems.md` 4.3.7） | 16 | `id` |
 | `equipment/drops.json` | 掉落规则：按来源类型的掉率、部位权重、品质权重；`pity` 保底参数 | 5 条规则 | `rules[].source_type` |
 | `dungeons/dungeons.json` | 副本：波次（`waves[]`）、Boss、`quality_weights`、`unique_drop`、`unlock_act` | 3 | `id` |
@@ -151,7 +151,7 @@ dungeons[].unlock_act  ──▶ index.chapters[0].acts 里真实存在的幕 id
 
 - **加一个事件 + 节点**：`events` 加事件卡 → `knowledge` 加对应知识卡（并让它的 `links` 指向已有事件，避免孤岛）→ `nodes` 加节点（`event_id` 指过去）→ `acts[].nodes` 插入顺序 → 若涉及新地图就加 `maps/map_*.json`。
 - **加一件装备**：`items_base.json` 加模板（`quality` 决定能否带词条：只有 `purple` 会 roll 词条）→ `drops.json` 加进对应 `quality_weights`/`slot_weights`，或直接挂某个副本的 `unique_drop`。**若是武器**：再加可选 `weapon_ref`，且必须指向 `config.json.weapons` 里真实存在的 id（`tests/data.test.ts` 会拦拼错），否则它仍只是个 +ATK 数字挂件。
-- **加一个敌人**：`enemies_ch00.json` 加条目，`ai_params` 决定行为（不为单个敌人写新 AI）；远程需要 `tier:'ranged'` + `projectile` 且前摇 ≥550ms；Boss 用 `boss_phases`。**近战兵的 `attack_range` 必须 ≤ `presenceOf(tier).attackReach + 8`**（杂鱼 30 / 正规兵 34 / 精英 44）——清军马队曾写 200，结果在 173px 外就进 `windup` 站桩空挥（v3.37）；想让它冲锋就调高 `spd`、压低 `attack_range`，别把射程写长。
+- **加一个敌人**：`enemies_ch00.json` 加条目，`ai_params` 决定行为（不为单个敌人写新 AI）；远程需要 `tier:'ranged'` + `projectile` 且前摇 ≥550ms；Boss 用 `boss_phases`。**近战兵的 `attack_range` 必须 ≤ `presenceOf(tier).attackReach + 8`**（杂鱼 30 / 正规兵 34 / 精英 44）——清军马队曾写 200，结果在 173px 外就进 `windup` 站桩空挥（v3.37）；想让它冲锋就调高 `spd`、压低 `attack_range`，别把射程写长。**v3.38 敌方弹幕密度**：一次发几发 / 横向间隔 / 每发伤害折算 / 弹速只在 `config.json → enemy_volley` 配（默认双发 7px / 0.72 倍 / 170px/s），`LevelScene.spawnEnemyProjectile()` 不许写死 170；清军鸟枪兵 `en_qing_rifleman` 是给金田 / 戊戌 / 武昌补的远程弹幕来源，贴图走 `xiang_rifle`，别再只给虎门和天京刷远程兵。
 - **加一个副本**：`dungeons.json` 加定义 → 新地图（右侧留出生格）→ `unlock_act` 指向已实现的幕。
 - **加数值平衡**：改 `config.json`（不用动代码），但设计书 4.4 / 4.3 的表格也要同步，否则 `tests/balance.test.ts` 会红。
 - **加一章（本期不做）**：`index.json` 加 chapter、`chapters/` 加章定义、`acts/` 加幕、各文件按 `chXX` 命名——工程侧没有为下一章预留字段，`acts_planned` 已经删了。

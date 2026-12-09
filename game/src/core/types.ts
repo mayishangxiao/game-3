@@ -611,6 +611,11 @@ export interface BalanceConfig {
    * 缺省时 core/balance.ts 用 DEFAULT_ENEMY_PRESSURE 兜底。
    */
   enemy_pressure?: EnemyPressureTuning;
+  /**
+   * 敌方远程弹幕密度（`config.json → enemy_volley`，v3.38）。
+   * 缺省时 core/enemyVolley.ts 用 DEFAULT_ENEMY_VOLLEY 兜底（旧版单发行为不变）。
+   */
+  enemy_volley?: EnemyVolleyTuning;
   ui: {
     dialog_speed: number;
     text_chars_per_line: number;
@@ -741,6 +746,23 @@ export interface EnemyPressureTuning {
   attack_speed_mult: number;
   /** 每波每组的生成数量倍率（向上取整，至少 1 个） */
   count_mult: number;
+}
+
+/**
+ * 敌方远程弹幕密度（`config.json → enemy_volley`，v3.38）。
+ *
+ * 单发红点看着「弹幕少」，改成一次平行多发；每发伤害按 `damage_scale` 收敛，
+ * 所以总伤害是 `shots × damage_scale`（默认 2×0.72 = 1.44 倍），不是简单翻倍。
+ */
+export interface EnemyVolleyTuning {
+  /** 每次出手发射的弹数（1 = 旧版单发） */
+  shots: number;
+  /** 相邻两发在垂直于飞行方向上的偏移（px） */
+  spread_px: number;
+  /** 每发伤害相对敌人原始攻击的倍率 */
+  damage_scale: number;
+  /** 弹速（px/s） */
+  speed: number;
 }
 
 /* ============ 副本（可重复刷） ============ */

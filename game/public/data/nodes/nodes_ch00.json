@@ -217,6 +217,11 @@
         "enemy": "en_qing_green",
         "count": 6,
         "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_rifleman",
+        "count": 1,
+        "spawn": "right"
        }
       ]
      },
@@ -225,6 +230,11 @@
        {
         "enemy": "en_qing_green",
         "count": 6,
+        "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_rifleman",
+        "count": 1,
         "spawn": "right"
        }
       ]
@@ -888,6 +898,11 @@
         "enemy": "en_qing_green",
         "count": 5,
         "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_rifleman",
+        "count": 1,
+        "spawn": "right"
        }
       ]
      },
@@ -897,6 +912,11 @@
         "enemy": "en_qing_green",
         "count": 4,
         "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_rifleman",
+        "count": 1,
+        "spawn": "right"
        }
       ]
      },
@@ -905,6 +925,11 @@
        {
         "enemy": "en_qing_cavalry",
         "count": 2,
+        "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_rifleman",
+        "count": 1,
         "spawn": "right"
        }
       ]
@@ -1002,6 +1027,11 @@
         "enemy": "en_qing_green",
         "count": 6,
         "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_rifleman",
+        "count": 1,
+        "spawn": "right"
        }
       ]
      },
@@ -1010,6 +1040,11 @@
        {
         "enemy": "en_qing_green",
         "count": 5,
+        "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_rifleman",
+        "count": 1,
         "spawn": "right"
        }
       ]
