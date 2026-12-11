@@ -792,6 +792,16 @@ export function unitArtOf(enemyId: string): string {
       return 'taiping_beiwang';
     case 'en_boss_lianjun':
       return 'xiang_rifle';
+    // v4.0 新增兵种：不写这一段的话，它们会一路落到 default 的 `uk_infantry`——
+    // 湖北新军统制、日军狙击手、匪寨火药手全穿英军红衣（`unitArt.test.ts` 只查「映射到的
+    // 兵种存在」，不查「穿得对不对」，所以这一段必须靠阵营锁守住）。
+    case 'en_boss_wuchang':
+      // 湖北新军：照搬湘军洋枪队的号衣（近代化的清军），别用玩家那身 `qing_officer`
+      return 'xiang_rifle';
+    case 'en_jp_sniper':
+      return 'jp_infantry';
+    case 'en_bandit_bomber':
+      return 'bandit';
     default:
       break;
   }

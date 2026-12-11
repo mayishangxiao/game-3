@@ -70,7 +70,7 @@
    "map_ref": "map_dg02_bandit",
    "unlock_act": "ch00_act2",
    "recommended_level": 5,
-   "desc": "寨门广场与高台。匪兵成阵、弩手压阵，最后是头目。",
+   "desc": "寨门广场与高台。匪兵成阵、弩手压阵，火药手抱着炸药包冲阵，最后是头目。",
    "waves": [
     {
      "spawns": [
@@ -104,6 +104,11 @@
       },
       {
        "enemy": "en_bandit_crossbow",
+       "count": 2,
+       "spawn": "right"
+      },
+      {
+       "enemy": "en_bandit_bomber",
        "count": 2,
        "spawn": "right"
       }

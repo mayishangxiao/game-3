@@ -122,3 +122,80 @@ describe('按键命中圈互不重叠', () => {
     }
   });
 });
+
+/**
+ * v4.0 复盘补的运行期细节锁。
+ *
+ * 这一批全是「测试全绿、实机才发现」的问题——`combatTemplates.test.ts` 原本只锁
+ * 「模板接没接线」，下面这些是接线之后的**语义**：
+ *   - 爆破手 / 狙击手打不到守点目标（守点关的招牌威胁等于不存在）；
+ *   - 守点名字写在 canvas 上（480×270 后缓冲放大后中文是糊的）；
+ *   - 突围目标条每帧重写 DOM；
+ *   - 战斗字幕没人收，压到下一关的对白上；
+ *   - 旗手光环只在出怪 / 死亡时刷一次，走出去的兵一直带着加成；
+ *   - 顿帧里按的「挡」被吞；
+ *   - 狙击红线只烧 900ms，而前摇是 1100ms —— 线先灭、枪后响。
+ */
+describe('v4.0 运行期细节', () => {
+  const between = (from: string, to: string): string => {
+    const a = scene.indexOf(from);
+    const b = scene.indexOf(to, a + 1);
+    expect(a, `找不到 ${from}`).toBeGreaterThan(-1);
+    expect(b, `找不到 ${to}`).toBeGreaterThan(a);
+    return scene.slice(a, b);
+  };
+
+  it('爆破手自爆与狙击手冷枪都打得到守点目标', () => {
+    expect(between('private enemyExplode(', 'private enemyShieldBreak(')).toContain('damageDefendPoint');
+    expect(between('private bossSnipe(', 'private enemyExplode(')).toContain('toPoint');
+  });
+
+  it('守点目标有血条、有名字标签，挨打时还有节流过的提示', () => {
+    const fn = between('private setupDefendPoint()', 'private setupBreakout()');
+    // 名字 + 剩余血量标在阵地上方（canvas 文字自 v1.9.1 起统一超采样，中文清晰）
+    expect(fn).toContain('`${name} ${maxHp}`');
+    // 目标条也报一次，开场就能在 HUD 上看到「守住什么、还剩多少」
+    expect(fn).toContain('emitObjective(`守住${name}（${maxHp}）`)');
+    // 挨打要有提示，而且必须节流：被五六个兵围着砍时每下都弹，玩家什么都读不到
+    const hit = between('private damageDefendPoint(', 'private setupBreakout()');
+    expect(hit).toContain('d.toastAt = this.time.now + 2500');
+    expect(hit).toContain('d.label.setText(');
+  });
+
+  it('突围：开打前不计时不补兵，目标条只在变秒时重写', () => {
+    expect(scene).toContain('if (this.nodeBusy || !this.player?.alive || !this.combatStarted) return;');
+    expect(scene).toContain('if (left !== this.breakoutShownSec)');
+    expect(scene).toContain('this.combatStarted = true;');
+  });
+
+  it('战斗字幕会被收掉（对白开始 / 战败面板 / 换节点）', () => {
+    expect(scene).toContain('hideBark();');
+    expect(scene).toContain("import { hideBark,");
+    // `playDialogue` 开头那几十个字符里就该收字幕（对白一开口，上一句战斗台词就不能还在）
+    const at = scene.indexOf('private playDialogue(');
+    expect(at).toBeGreaterThan(-1);
+    expect(scene.slice(at, at + 400)).toContain('hideBark();');
+  });
+
+  it('旗手光环按位置周期重算（不是只在出怪 / 死亡时刷一次）', () => {
+    expect(scene).toContain('this.auraTimer >= 300');
+    expect(scene).toContain('this.applyAuras();');
+  });
+
+  it('顿帧里按下的「挡」不会被吞', () => {
+    expect(scene).toContain('this.parryLatchUntil = this.time.now + 180');
+    expect(scene).toContain('this.time.now < this.parryLatchUntil');
+  });
+
+  it('狙击红线烧满整个前摇，且前摇由实体传进来（场景不许自己猜）', () => {
+    const fn = between('private snipeAimLine(', 'private bossSnipe(');
+    // 段数按传进来的 windupMs 算；写死 `repeat: 2` 就是 900ms，狙击手前摇 1100ms 时线先灭
+    expect(fn).toContain('windupMs');
+    expect(fn).not.toContain('repeat: 2,');
+    // 两个触发点都必须把真实前摇传下去：Boss 走招式表，小兵走 ai_params
+    const enemy = src('entities/Enemy.ts');
+    expect(enemy).toContain('cb.onSnipeAim?.(this, player.x, player.y, BOSS_MOVE_TELEGRAPH[move.kind]);');
+    expect(enemy).toContain('cb.onSnipeAim?.(this, player.x, player.y, p.attack_windup_ms);');
+    expect(scene).toContain('onSnipeAim: (en, tx, ty, ms) => this.snipeAimLine(en, tx, ty, ms),');
+  });
+});

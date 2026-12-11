@@ -46,9 +46,11 @@ export interface EnemyCallbacks {
   /**
    * Boss 招式：冷枪 —— 两条回调。
    * `onSnipeAim` 在**前摇开始**时发，场景画红线预警；`onSnipe` 在前摇结束、子弹出膛时发。
+   * 第四个参数是这一枪的真实前摇（ms）：Boss 走招式表 `BOSS_MOVE_TELEGRAPH`，
+   * 狙击手小兵走 `ai_params.attack_windup_ms` —— 场景不能自己去猜，猜错红线就会先灭。
    * 瞄准点在起手那一刻就锁死，所以玩家看到红线再走位一定躲得掉。
    */
-  onSnipeAim?: (enemy: Enemy, tx: number, ty: number) => void;
+  onSnipeAim?: (enemy: Enemy, tx: number, ty: number, windupMs: number) => void;
   onSnipe?: (enemy: Enemy, tx: number, ty: number, dmgMult: number) => void;
   /** Boss 招式起手：场景据此播报招式名（战斗字幕） */
   onMove?: (enemy: Enemy, move: ResolvedBossMove) => void;
@@ -498,7 +500,8 @@ export class Enemy {
       const toAtk = Phaser.Math.RadToDeg(Math.atan2(from.y - this.y, from.x - this.x));
       const diff = Math.abs(Phaser.Math.Angle.WrapDegrees(toAtk - this.facingDeg()));
       if (diff <= 75) {
-        dmg = Math.max(1, Math.round(dmg * 0.15));        this.shieldCharges -= 1;
+        dmg = Math.max(1, Math.round(dmg * 0.15));
+        this.shieldCharges -= 1;
         if (this.shieldCharges <= 0) {
           this.spawnNote('破盾！', '#F0C419');
           this.shieldBreakPending = true;
@@ -648,7 +651,7 @@ export class Enemy {
       this.bossTimer = BOSS_MOVE_RECOVER[move.kind] * BOSS_RECOVER_SCALE * (this.enraged ? 0.5 : 1);
       cb.onTelegraph?.(this, 0);
       cb.onMove?.(this, move);
-      if (move.kind === 'snipe') cb.onSnipeAim?.(this, player.x, player.y);
+      if (move.kind === 'snipe') cb.onSnipeAim?.(this, player.x, player.y, BOSS_MOVE_TELEGRAPH[move.kind]);
     }
     this.rig.tick(dtMs, false);
     this.rig.setDepth(20 + this.rig.y * 0.01);
@@ -829,7 +832,7 @@ export class Enemy {
           this.aimY = player.y;
           cb.onTelegraph?.(this, p.attack_range);
           if (this.behavior === 'bomber') this.fuseLit = true;
-          if (this.behavior === 'sniper') cb.onSnipeAim?.(this, player.x, player.y);
+          if (this.behavior === 'sniper') cb.onSnipeAim?.(this, player.x, player.y, p.attack_windup_ms);
           break;
         }
         // 狙击手不贴脸：被逼近了就往后撤，保持距离才有威胁

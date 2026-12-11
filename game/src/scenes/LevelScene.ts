@@ -63,7 +63,7 @@ import {
 import { DefeatCinematic } from '../systems/DefeatCinematic';
 import { controls } from '../systems/InputSystem';
 import { DialogueBox } from '../systems/DialogueBox';
-import { hideDialogue, hideFloat, hideOverlay, hideTitle, hideToast, moveFloat, prefetchPortraits, showFloat, showOverlay } from '../systems/DomUi';
+import { hideBark, hideDialogue, hideFloat, hideOverlay, hideTitle, hideToast, moveFloat, prefetchPortraits, showFloat, showOverlay } from '../systems/DomUi';
 import { MapRenderer } from '../gfx/MapRenderer';
 import { backdropImage, horizonImage, HORIZON_H } from '../gfx/Backdrop';
 import { INTRO_LAYOUT, introKindOf } from '../core/introCard';
@@ -389,6 +389,8 @@ export class LevelScene extends Phaser.Scene {
     barBg: Phaser.GameObjects.Rectangle;
     barFill: Phaser.GameObjects.Rectangle;
     label: Phaser.GameObjects.Text;
+    /** 下一次允许播「阵地挨打」提示的时刻（节流，免得被围殴时刷屏） */
+    toastAt: number;
   } | null = null;
   /** 突围：终点 x、剩余时间、下一次补兵的时钟 */
   private breakoutGoalX = 0;
@@ -396,9 +398,17 @@ export class LevelScene extends Phaser.Scene {
   private breakoutTrickleAt = 0;
   /** 突围已补了多少批（两侧轮换用） */
   private breakoutSpawned = 0;
+  /** 目标条上一次显示的秒数（只在变秒时重写 DOM，别每帧刷） */
+  private breakoutShownSec = -1;
+  /** `beginCombat()` 是否已经跑过：模板自己的节奏（倒计时 / 补兵）必须等开打才开始 */
+  private combatStarted = false;
   private breakoutMarker: Phaser.GameObjects.Rectangle | null = null;
   /** 斩首：下一次补援军的时钟 */
   private reinforceAt = 0;
+  /** 光环重算的节流时钟（旗手光环按位置生效，兵会走动，不能只在出怪 / 死亡时刷） */
+  private auraTimer = 0;
+  /** 「挡」的按键锁存：顿帧期间按下的那一下留到这里兑现（防守键吞输入最伤手感） */
+  private parryLatchUntil = 0;
   /** 上一次抉择留给这一场战斗的修正（打完即失效） */
   private battleMod: BattleModifier | null = null;
   /**
@@ -1474,6 +1484,7 @@ export class LevelScene extends Phaser.Scene {
    */
   private showStoryFail(): void {
     this.closeWeaponBag('auto');
+    hideBark();
     if (this.storyFailOpen || !this.scene.isActive()) return;
     this.storyFailOpen = true;
     this.nodeBusy = true;
@@ -4096,6 +4107,8 @@ export class LevelScene extends Phaser.Scene {
 
   /** 换节点 / 重开时把上一场的模板状态清干净（显示对象要跟着销毁） */
   private clearTemplateState(): void {
+    // 换节点 / 重开时把上一场的字幕也收掉，别让它飘到新关卡的画面上
+    hideBark();
     this.defendPoint?.body.destroy();
     this.defendPoint?.barBg.destroy();
     this.defendPoint?.barFill.destroy();
@@ -4106,7 +4119,9 @@ export class LevelScene extends Phaser.Scene {
     this.breakoutLeftMs = 0;
     this.breakoutTrickleAt = 0;
     this.breakoutSpawned = 0;
+    this.breakoutShownSec = -1;
     this.reinforceAt = 0;
+    this.combatStarted = false;
   }
 
   /**
@@ -4117,6 +4132,7 @@ export class LevelScene extends Phaser.Scene {
    */
   private beginCombat(): void {
     if (this.mode !== 'combat' || this.dungeon) return;
+    this.combatStarted = true;
     if (this.template === 'assassinate') {
       emitToast('目标就在眼前 —— 斩首', 1800);
       this.time.delayedCall(700, () => this.spawnBoss());
@@ -4147,6 +4163,9 @@ export class LevelScene extends Phaser.Scene {
       .rectangle(x - 22, y - 20, 44, 5, PALETTE.star)
       .setOrigin(0, 0.5)
       .setDepth(98);
+    // 名字 + 剩余血量直接标在阵地上方：`add.text` 自 v1.9.1 起被 `gfx/TextResolution.ts`
+    // 统一按 RENDER_SCALE 超采样栅格（包装的是原型，调用点不用改），中文是清晰的，
+    // 不必为了「怕糊」把这种跟着世界坐标走的小标签搬去 DOM。
     const label = this.add
       .text(x, y - 30, `${name} ${maxHp}`, {
         fontFamily: FONT_UI,
@@ -4155,7 +4174,7 @@ export class LevelScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(99);
-    this.defendPoint = { x, y, hp: maxHp, maxHp, name, body, barBg, barFill, label };
+    this.defendPoint = { x, y, hp: maxHp, maxHp, name, body, barBg, barFill, label, toastAt: 0 };
     emitObjective(`守住${name}（${maxHp}）`);
   }
 
@@ -4168,6 +4187,12 @@ export class LevelScene extends Phaser.Scene {
     d.label.setText(`${d.name} ${d.hp}`);
     d.body.setFillStyle(PALETTE.redBright, 0.6);
     this.time.delayedCall(120, () => d.body.setFillStyle(PALETTE.star, 0.35));
+    // 阵地挨打要有 DOM 提示（顶上那句目标条不会变），但要节流：
+    // 被五六个兵围着砍时每一下都弹，玩家什么都读不到。
+    if (this.time.now >= d.toastAt) {
+      d.toastAt = this.time.now + 2500;
+      emitToast(`${d.name}挨打！剩 ${d.hp}`, 1500);
+    }
     if (d.hp <= 0) {
       this.nodeBusy = true;
       emitToast(`${d.name}失守！`, 2000);
@@ -4966,6 +4991,8 @@ export class LevelScene extends Phaser.Scene {
   /* ==================== 对话 ==================== */
 
   private playDialogue(blockId: string, onDone?: () => void): void {
+    // 战斗字幕是独立的一层 DOM，不收的话 Boss 倒下那句会压在对白 / 结算卡上（最长 3.2 秒）。
+    hideBark();
     const block = this.bundle.dialogues.find((d) => d.id === blockId);
     if (!block) {
       onDone?.();
@@ -6185,7 +6212,7 @@ export class LevelScene extends Phaser.Scene {
    * 红线从枪口指向**起手那一刻锁定的点**，子弹沿这条线飞。玩家看到线再横向走一步就躲掉；
    * 没有这条线的话，超长前摇在画面上就是「敌人闪了几下然后我掉血」。
    */
-  private snipeAimLine(e: Enemy, tx: number, ty: number): void {
+  private snipeAimLine(e: Enemy, tx: number, ty: number, windupMs = 900): void {
     const dx = tx - e.x;
     const dy = ty - e.y;
     const len = Math.hypot(dx, dy) || 1;
@@ -6194,12 +6221,17 @@ export class LevelScene extends Phaser.Scene {
       .rectangle(e.x + (dx / len) * (far / 2), e.y + (dy / len) * (far / 2), far, 1, PALETTE.redBright, 0.85)
       .setRotation(Math.atan2(dy, dx))
       .setDepth(DEPTH.fx - 1);
+    // 红线必须**烧到开枪那一刻**：早期版本写死 180ms×5 段 = 900ms，而狙击手前摇是
+    // 1100ms —— 线先灭了 200ms 才开枪，玩家会以为「线没了 = 安全」，正好在最该躲的时候松手。
+    // 前摇由实体传进来（Boss 走招式表、小兵走 ai_params），这里不猜：
+    // 猜错的话 Boss 冷枪的红线会按它那 500ms 的近战前摇去烧，比真前摇短一半。
+    const segs = Math.max(1, Math.round(windupMs / 360));
     this.tweens.add({
       targets: line,
       alpha: { from: 0.35, to: 0.95 },
       duration: 180,
       yoyo: true,
-      repeat: 2,
+      repeat: segs * 2 - 1,
       onComplete: () => line.destroy(),
     });
   }
@@ -6214,6 +6246,10 @@ export class LevelScene extends Phaser.Scene {
       .rectangle(e.x, e.y, 10, 3, PALETTE.paper)
       .setRotation(Math.atan2(dy, dx))
       .setDepth(DEPTH.projectile);
+    // 守点模式下狙击手瞄的可能是阵地：瞄准点在起手就锁死，所以「锁在哪」就决定了
+    // 这发子弹打谁。不带 toPoint 的话它会穿过阵地、只判玩家 —— 阵地永远不掉血。
+    const dp = this.defendPoint;
+    const toPoint = !!dp && dp.hp > 0 && Math.hypot(tx - dp.x, ty - dp.y) < 12;
     this.projectiles.push({
       obj: shell,
       vx: (dx / len) * speed,
@@ -6223,6 +6259,7 @@ export class LevelScene extends Phaser.Scene {
       pierce: 0,
       life: 1.2,
       crit: false,
+      toPoint,
       owner: e,
     });
     audio.swing('heavy');
@@ -6245,6 +6282,12 @@ export class LevelScene extends Phaser.Scene {
       onComplete: () => ring.destroy(),
     });
     this.cameras.main.shake(200, 0.009);
+    // 守点目标也吃爆炸：虎门第三波那两名英军工兵本来就是冲着炮台来的，
+    // 早期版本这里只结算玩家，爆破手会在炮台边上白炸（守点关的招牌威胁等于不存在）。
+    const dp = this.defendPoint;
+    if (dp && dp.hp > 0 && Phaser.Math.Distance.Between(e.x, e.y, dp.x, dp.y) <= radius) {
+      this.damageDefendPoint(damage);
+    }
     if (!this.player?.alive) return;
     if (Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) > radius) return;
     if (this.player.isParrying) {
@@ -7178,10 +7221,16 @@ export class LevelScene extends Phaser.Scene {
    * 这才是突围该有的压力。
    */
   private updateBreakout(delta: number): void {
-    if (this.nodeBusy || !this.player?.alive) return;
+    // 没开打之前不计时、不补兵：没有开场卡的节点会在 `setupCombat()` 之后先空跑 1.2 秒，
+    // 早期版本这段时间里 `breakoutTrickleAt` 还是 0，追兵会抢在「限时突围！」之前刷出来。
+    if (this.nodeBusy || !this.player?.alive || !this.combatStarted) return;
     this.breakoutLeftMs = Math.max(0, this.breakoutLeftMs - delta);
     const left = Math.ceil(this.breakoutLeftMs / 1000);
-    emitObjective(`冲到右侧出口　剩余 ${left} 秒`);
+    // 目标条只在变秒时重写：每帧 emit 一次就是每帧改一次 DOM，75 秒下来几千次无谓写入。
+    if (left !== this.breakoutShownSec) {
+      this.breakoutShownSec = left;
+      emitObjective(`冲到右侧出口　剩余 ${left} 秒`);
+    }
     // 补兵：场上不超过 6 个，每 2.6 秒从两侧各补一个
     const alive = this.enemies.filter((e) => e.alive).length;
     if (alive < 6 && this.time.now >= this.breakoutTrickleAt) {
@@ -7230,7 +7279,7 @@ export class LevelScene extends Phaser.Scene {
    */
   private updateAssassinate(delta: number): void {
     void delta;
-    if (this.nodeBusy || !this.bossSpawned) return;
+    if (this.nodeBusy || !this.bossSpawned || !this.combatStarted) return;
     const bossAlive = this.enemies.some((e) => e.alive && e.def.tier === 'boss');
     if (!bossAlive) return;
     const mobs = this.enemies.filter((e) => e.alive && e.def.tier !== 'boss').length;
@@ -7261,6 +7310,10 @@ export class LevelScene extends Phaser.Scene {
     if (this.storyFailOpen) return;
     // 节点切换期间（startNode 内有 await）不做任何世界逻辑
     if (this.transitioning) return;
+
+    // 「挡」是防守键：顿帧里按下的那一下必须留到顿帧结束再兑现。
+    // 顿帧正是砍中精英 / Boss 的那一瞬，玩家这时候按挡的意图最明确，吞掉它最伤手感。
+    if (controls.parryPressed) this.parryLatchUntil = this.time.now + 180;
 
     // 打击顿帧：命中精英/Boss 时把世界冻住一拍再放开。相机震动与 tween 各自有
     // 独立的管理器，不受这里的 return 影响——所以读起来是「画面定住、屏幕还在震」。
@@ -7343,7 +7396,12 @@ export class LevelScene extends Phaser.Scene {
     // 「技」键按用户要求去掉了（多一个常驻技能键只会让人以为坏了）；
     // 想保留重击就写在这一段里，别再往 InputSystem 加按钮。
     // 「挡」= 弹反（v4.0）：短窗口，挡掉一次攻击并让对手露出破绽
-    if (controls.parryPressed && this.mode === 'combat' && !this.dialogue?.isActive) {
+    if (
+      (controls.parryPressed || this.time.now < this.parryLatchUntil) &&
+      this.mode === 'combat' &&
+      !this.dialogue?.isActive
+    ) {
+      this.parryLatchUntil = 0;
       this.player.tryParry();
     }
     if (controls.dodgePressed) {
@@ -7497,7 +7555,7 @@ export class LevelScene extends Phaser.Scene {
           onSummon: (en, id, count) => this.bossSummon(en, id, count),
           onCharge: (en, dx, dy) => this.bossCharge(en, dx, dy),
           onEnrage: (en) => this.bossEnrage(en),
-          onSnipeAim: (en, tx, ty) => this.snipeAimLine(en, tx, ty),
+          onSnipeAim: (en, tx, ty, ms) => this.snipeAimLine(en, tx, ty, ms),
           onSnipe: (en, tx, ty, mult) => this.bossSnipe(en, tx, ty, mult),
           onExplode: (en, radius, damage) => this.enemyExplode(en, radius, damage),
           onShieldBreak: (en) => this.enemyShieldBreak(en),
@@ -7512,6 +7570,17 @@ export class LevelScene extends Phaser.Scene {
 
     this.updateProjectiles(delta);
     this.collectNearbyItems();
+
+    // 旗手光环按**位置**重算。早期版本只在「本波出齐」和「有人倒下」时刷一次，
+    // 结果是：走出光环范围的兵一直带着加成，走进范围的兵永远吃不到 —— 「先杀旗手」
+    // 这个回报就不成立了。300ms 一次足够（n 只兵 O(n²)，最多十几只）。
+    if (this.mode === 'combat') {
+      this.auraTimer += delta;
+      if (this.auraTimer >= 300) {
+        this.auraTimer = 0;
+        this.applyAuras();
+      }
+    }
 
     // 突围与斩首不走「清波 → 下一波」的循环，各自有自己的节奏
     if (this.mode === 'combat' && this.template === 'breakout') this.updateBreakout(delta);

@@ -55,7 +55,8 @@ python tools/deploy_ecs.py 39.103.58.244
 
 ## 关键架构（改文字时必看）
 
-- **canvas 文字全糊**：后缓冲固定 480×270，手机高 dpr 屏被拉伸。所有中文已搬到 DOM 层（`src/systems/DomUi.ts`）。新增界面文字一律走 `showOverlay(html)` 或直接挂 DOM，**不要再用 `this.add.text()` 写中文**。
+- **canvas 文字早就不糊了（v1.9.1 起）**：`gfx/TextResolution.ts` 在 `boot.ts` 里包了 `add.text` 的原型，所有 Text 一律按 `RENDER_SCALE` 超采样栅格（140 多处调用点一行都不用改），中文清晰、标题走点阵字。**对白 / HUD / 全屏卡片仍然走 DOM**（`src/systems/DomUi.ts`），原因不是糊，而是**层级**：DOM 盖在 canvas 之上，不会被半透明底板一起压暗，也方便富文本与换行。跟着世界坐标走的小标签、伤害飘字、阵地名继续用 `this.add.text()` 即可。
+> 旧版这里写的是「canvas 文字全糊，不要再用 `this.add.text()` 写中文」——那是 `TextResolution` 之前的话，2026-12-11 复盘时按现网代码纠正；别再拿它当禁令去把已经清晰的 canvas 文字搬去 DOM。
 - `#dom-overlay` 内部用 480×270 逻辑坐标，CSS transform 自动缩放。
 - 直接挂 `#dom-ui` 的元素（如 NPC 浮动标签、暂停按钮）用 CSS 像素 = 逻辑坐标 × (canvas.clientWidth / 480)。
 - 所有 DOM 覆盖层必须 `pointer-events:none`，否则吃掉 canvas 点击。

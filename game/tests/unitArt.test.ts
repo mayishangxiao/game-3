@@ -193,6 +193,28 @@ describe('兵种小人贴图（v1.9.1）', () => {
     for (const [id, unit] of Object.entries(expectMap)) expect(unitArtOf(id), id).toBe(unit);
   });
 
+  it('阵营不许串皮（v4.0）：清军 / 太平军 / 匪军 / 日军各穿各的', () => {
+    // 整改时新增的 6 个兵种**一个都没写进 `unitArtOf`**，于是
+    // `en_boss_wuchang`（湖北新军统制）、`en_jp_sniper`（日军狙击手）、
+    // `en_bandit_bomber`（匪寨火药手）全落到 default 的 `uk_infantry` —— 一身英军红衣。
+    // 上一条测试只查「映射到的兵种存在」，这种「穿错阵营」它查不出来，所以补这一条。
+    const bad: string[] = [];
+    for (const id of enemyIds()) {
+      const unit = unitArtOf(id);
+      const want = (ok: boolean, why: string): void => {
+        if (!ok) bad.push(`${id} → ${unit}（${why}）`);
+      };
+      if (/^en_(boss_)?jp/.test(id)) want(unit.startsWith('jp_'), '日军穿了别人的皮');
+      if (/^en_uk/.test(id)) want(unit.startsWith('uk_'), '英军穿了别人的皮');
+      if (/^en_(boss_)?bandit/.test(id)) want(unit.startsWith('bandit'), '匪军穿了别人的皮');
+      if (/^en_(boss_)?taiping/.test(id)) want(unit.startsWith('taiping_'), '太平军穿了别人的皮');
+      if (/^en_qing|^en_boss_qing|^en_boss_xiangarmy|^en_boss_wuchang/.test(id)) {
+        want(!/^(uk_|jp_)/.test(unit), '清军 / 湘军 / 新军穿了英军或日军的皮');
+      }
+    }
+    expect(bad, bad.join('；')).toEqual([]);
+  });
+
   it('新兵种的正面图彼此不同（防止一次配色改错，几个兵种长得一模一样）', () => {
     const seen = new Map<string, string>();
     const dup: string[] = [];
