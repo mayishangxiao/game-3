@@ -85,26 +85,37 @@ function pngInfo(path: string): { w: number; h: number; ct: number; colors: numb
   return { w, h, ct, colors: colors.size };
 }
 
+/**
+ * 不该有立绘的人（v4.0）。
+ *
+ * `wo` = 玩家自己。给玩家一张脸是错的：玩家的兵种每一幕都在换
+ * （水勇 → 太平军战士 → 清军军官），一张固定立绘会当场穿帮；
+ * 更重要的是「玩家没有脸」本身就是叙事选择 —— 屏幕上那个人是你，
+ * 不是某个被画好的人。对白框只显示名字「我」，左边留空。
+ */
+const NO_PORTRAIT = new Set(['narrator', 'wo']);
+
 const speakers = new Set(dlg.dialogues.flatMap((d) => d.lines.map((l) => l.speaker)));
 const portraits = cfg.ui.portraits;
 
 describe('对话立绘：人人有脸、画风统一、两张基准不动', () => {
   it('除旁白外，每个登记在案的 NPC 都有立绘', () => {
-    const missing = Object.keys(dlg.npcs).filter((id) => id !== 'narrator' && !portraits[id]);
+    const missing = Object.keys(dlg.npcs).filter((id) => !NO_PORTRAIT.has(id) && !portraits[id]);
     expect(missing, `缺立绘的 NPC：${missing.join(', ')}`).toEqual([]);
   });
 
   it('每个真正开口说过话的人都有立绘（旁白除外）', () => {
-    const missing = [...speakers].filter((s) => s !== 'narrator' && !portraits[s]);
+    const missing = [...speakers].filter((s) => !NO_PORTRAIT.has(s) && !portraits[s]);
     expect(missing, `对白里有台词却没头像：${missing.join(', ')}`).toEqual([]);
   });
 
-  it('旁白不该有立绘（否则每句旁白都挂一张脸）', () => {
+  it('旁白与玩家不该有立绘（旁白每句挂一张脸、玩家每一幕换兵种）', () => {
     expect(portraits.narrator).toBeUndefined();
+    expect(portraits.wo).toBeUndefined();
   });
 
   it('登记表数量 = NPC 数 - 旁白，且每个文件都存在', () => {
-    expect(Object.keys(portraits)).toHaveLength(Object.keys(dlg.npcs).length - 1);
+    expect(Object.keys(portraits)).toHaveLength(Object.keys(dlg.npcs).length - NO_PORTRAIT.size);
     const missing = Object.entries(portraits).filter(([, rel]) => !existsSync(join(ROOT, rel)));
     expect(missing.map(([k]) => k), '登记了但文件不存在').toEqual([]);
   });

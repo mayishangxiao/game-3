@@ -21,6 +21,14 @@ export const EV = {
   CANNON_VISIBLE: 'cannon:visible',
   /** 屏幕中央短提示 */
   TOAST: 'toast',
+  /**
+   * 战斗字幕（v4.0）：谁在说话 + 一句话。
+   *
+   * 和 TOAST 分开是因为两者语义不同：toast 是**系统提示**（「第 2 波敌军来袭」），
+   * 字幕是**角色台词**（「关天培：炮弹打不穿它的铁壳」）。混在一起玩家读不出
+   * 「这句话是系统说的还是人物说的」，战斗就只剩数值。
+   */
+  BARK: 'bark',
   /** 目标行文本 */
   OBJECTIVE: 'objective',
   /** 左上角「当前战役 / 年份」条 */
@@ -53,6 +61,13 @@ export interface HudPayload {
 }
 
 export interface ToastPayload {
+  text: string;
+  ms?: number;
+}
+
+/** 战斗字幕：说话人 + 台词 */
+export interface BarkPayload {
+  speaker: string;
   text: string;
   ms?: number;
 }
@@ -97,6 +112,11 @@ export function emitHud(p: HudPayload): void {
 
 export function emitToast(text: string, ms = 1600): void {
   bus.emit(EV.TOAST, { text, ms } as ToastPayload);
+}
+
+/** 战斗字幕：谁说了一句什么（默认停 2600ms，够读完一句短台词） */
+export function emitBark(speaker: string, text: string, ms = 2600): void {
+  bus.emit(EV.BARK, { speaker, text, ms } as BarkPayload);
 }
 
 export function emitObjective(text: string): void {

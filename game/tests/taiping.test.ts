@@ -202,26 +202,34 @@ describe('每一幕的参战方与胜负', () => {
     expect(lianjun?.final_strike, '联军统领没有半血剧情杀，太平军可能反打赢').toBeTruthy();
   });
 
-  it('《太平天国运动》五仗的小兵（mob 档）逐波翻倍，其他档位不动', () => {
-    const mobIds = new Set(enemies.filter((e) => e.tier === 'mob').map((e) => e.id));
-    const groups = nodes.flatMap((n) =>
+  it('《太平天国运动》四仗用了三种不同的战斗模板（v4.0：不再全是刷波次）', () => {
+    // 整改前五仗全是「右侧刷波次 → 打 Boss」。现在：
+    //   金田 = 刷波次；天京事变① = 斩首；② = 突围；③ = 斩首；天京陷落 = 守点
+    const tpl = (i: number): string => String(nodes[i].params.template ?? 'waves');
+    expect(tpl(0)).toBe('waves');
+    expect(tpl(1)).toBe('assassinate');
+    expect(tpl(2)).toBe('breakout');
+    expect(tpl(3)).toBe('assassinate');
+    expect(tpl(4)).toBe('defend');
+  });
+
+  it('斩首与突围关不再带波次，援军 / 追兵另有来源', () => {
+    for (const i of [1, 2, 3]) {
+      const n = nodes[i];
+      expect(n.params.waves, `${n.id} 是非波次模板，不该再带 waves`).toBeUndefined();
+      const key = n.params.template === 'breakout' ? 'breakout_enemy' : 'reinforce_enemy';
+      expect(n.params[key], `${n.id} 没写 ${key}，援军不会来`).toBeTruthy();
+    }
+  });
+
+  it('金田与天京陷落的波次小兵数量不变（沿用「小兵翻倍」的老规矩）', () => {
+    // 只数「翻倍」那条老规矩管的小兵（绿营兵 / 太平军战士）；
+    // v4.0 新加的旗手虽然也是 mob 档，但它是「先杀它」的机制兵，不参与这条。
+    const mobIds = new Set(['en_qing_green', 'en_taiping_bing']);
+    const groups = [nodes[0], nodes[4]].flatMap((n) =>
       ((n.params.waves ?? []) as { spawns: { enemy: string; count: number }[] }[]).flatMap((w) => w.spawns),
     );
-    expect(mobIds.has('en_qing_green') && mobIds.has('en_taiping_bing')).toBe(true);
-    // 金田 4/3/3 → 8/6/6；天京事变 3/4、4/3、4/4 → 6/8、8/6、8/8；天京陷落 5/4/3 → 10/8/6
-    expect(groups.filter((g) => mobIds.has(g.enemy)).map((g) => g.count)).toEqual([
-      8, 6, 6, 6, 8, 8, 6, 8, 8, 10, 8, 6,
-    ]);
-    // 翻倍只落在小兵身上：正规军 / 远程 / 精英仍按原配置出场。
-    // v3.38 金田第 2、3 波各加 1 只清军鸟枪兵（远程弹幕来源），同样不参与翻倍。
-    expect(groups.filter((g) => !mobIds.has(g.enemy)).map((g) => `${g.enemy}:${g.count}`)).toEqual([
-      'en_qing_rifleman:1',
-      'en_qing_rifleman:1',
-      'en_uk_infantry:2',
-      'en_qing_cavalry:2',
-      'en_uk_grenadier:2',
-      'en_uk_officer:1',
-    ]);
+    expect(groups.filter((g) => mobIds.has(g.enemy)).map((g) => g.count)).toEqual([8, 6, 6, 10, 8, 6]);
   });
 });
 

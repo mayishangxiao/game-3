@@ -55,9 +55,10 @@
    },
    "unique_drop": "eq_acc_concession_blue_01",
    "participants": [
-    "narrator",
     "xiangmin",
-    "lin_zexu"
+    "wo",
+    "lin_zexu",
+    "narrator"
    ],
    "intro_dialogue_ref": "dlg_dg01_intro",
    "outro_dialogue_ref": "dlg_dg01_outro"
@@ -126,8 +127,9 @@
    },
    "unique_drop": "eq_wp_dao_bandit_blue_01",
    "participants": [
-    "narrator",
-    "taiping_bing"
+    "taiping_bing",
+    "wo",
+    "narrator"
    ],
    "intro_dialogue_ref": "dlg_dg02_intro",
    "outro_dialogue_ref": "dlg_dg02_outro"
@@ -201,8 +203,9 @@
    },
    "unique_drop": "eq_leg_dock_blue_01",
    "participants": [
-    "narrator",
-    "shuiyong"
+    "shuiyong",
+    "wo",
+    "narrator"
    ],
    "intro_dialogue_ref": "dlg_dg03_intro",
    "outro_dialogue_ref": "dlg_dg03_outro"

@@ -57,6 +57,9 @@ export class Player {
   private dodgeCd = 0;
   private invincibleMs = 0;
   private attackAnimMs = 0;
+  /** 弹反窗口剩余（ms）与冷却（ms）—— v4.0 */
+  private parryMs = 0;
+  private parryCd = 0;
   moving = false;
   /**
    * 这一帧是不是「正顶着水推」（v3.22）。
@@ -172,6 +175,51 @@ export class Player {
 
   get isInvincible(): boolean {
     return this.invincibleMs > 0;
+  }
+
+  /** 是否正处在弹反窗口内 */
+  get isParrying(): boolean {
+    return this.parryMs > 0;
+  }
+
+  /** 弹反冷却剩余（ms），HUD / 探针用 */
+  get parryCooldownLeft(): number {
+    return this.parryCd;
+  }
+
+  /**
+   * 起手一次弹反（v4.0）。
+   *
+   * 窗口很短（默认 280ms）：够挡「看到刀光再按」，但按早了会空。
+   * 冷却 900ms —— 比闪避的 1200ms 短，鼓励用它接招而不是无脑滚。
+   */
+  tryParry(windowMs = 280, cooldownMs = 900): boolean {
+    if (!this.alive || this.parryCd > 0) return false;
+    this.parryMs = windowMs;
+    this.parryCd = cooldownMs;
+    // 身前一道白弧：玩家看得见自己「举了盾」
+    const f = this.facingVector();
+    const arc = this.scene.add
+      .arc(this.rig.x + f.x * 12, this.rig.y - 10 + f.y * 12, 13, -70, 70, false)
+      .setStrokeStyle(3, PALETTE.paper, 0.95)
+      .setDepth(this.rig.depth + 1)
+      .setAngle((Math.atan2(f.y, f.x) * 180) / Math.PI);
+    this.scene.tweens.add({
+      targets: arc,
+      alpha: 0,
+      scale: 1.35,
+      duration: windowMs,
+      onComplete: () => arc.destroy(),
+    });
+    return true;
+  }
+
+  /** 弹反成功：给一次短暂无敌，免得同一帧被第二发补刀 */
+  rewardParry(): void {
+    this.parryMs = 0;
+    this.invincibleMs = Math.max(this.invincibleMs, 260);
+    // 反打窗口：重置闪避冷却，让「挡住 → 立刻反打」连得起来
+    this.dodgeCd = 0;
   }
 
   canAttack(): boolean {
@@ -353,6 +401,8 @@ export class Player {
     if (this.dodgeCd > 0) this.dodgeCd -= dtMs;
     if (this.invincibleMs > 0) this.invincibleMs -= dtMs;
     if (this.attackAnimMs > 0) this.attackAnimMs -= dtMs;
+    if (this.parryMs > 0) this.parryMs -= dtMs;
+    if (this.parryCd > 0) this.parryCd -= dtMs;
 
     const mag = Math.hypot(moveX, moveY);
     this.moving = mag > 0.05;

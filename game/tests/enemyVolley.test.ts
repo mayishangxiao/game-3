@@ -28,7 +28,14 @@ const cfg = config as unknown as BalanceConfig;
 const nodes = JSON.parse(
   readFileSync(join(ROOT, 'public', 'data', 'nodes', 'nodes_ch00.json'), 'utf8'),
 ) as {
-  nodes: { id: string; params: { waves?: { spawns: { enemy: string; count: number }[] }[] } }[];
+  nodes: {
+    id: string;
+    params: {
+      waves?: { spawns: { enemy: string; count: number }[] }[];
+      /** v4.0 突围模板的追兵种类（可写数组） */
+      breakout_enemy?: string | string[];
+    };
+  }[];
 };
 const enemies = JSON.parse(
   readFileSync(join(ROOT, 'public', 'data', 'enemies', 'enemies_ch00.json'), 'utf8'),
@@ -86,16 +93,19 @@ describe('波次里真的有远程兵', () => {
   it('金田 / 戊戌 / 武昌都能刷出鸟枪兵（不是只改了数据没接线）', () => {
     for (const id of ['nd_1851_jintian_uprising', 'nd_1898_coup_battle', 'nd_1911_wuchang_battle']) {
       const node = nodes.nodes.find((n) => n.id === id)!;
-      const waveEnemies = (node.params.waves ?? []).flatMap((w) => w.spawns.map((s) => s.enemy));
-      expect(waveEnemies, `${id} 看不到清军鸟枪兵`).toContain('en_qing_rifleman');
+      // v4.0：戊戌改成了突围模板，没有 waves，追兵写在 breakout_enemy 里
+      const fromWaves = (node.params.waves ?? []).flatMap((w) => w.spawns.map((s) => s.enemy));
+      const raw = node.params.breakout_enemy;
+      const fromBreakout = typeof raw === 'string' ? [raw] : Array.isArray(raw) ? raw.map(String) : [];
+      expect([...fromWaves, ...fromBreakout], `${id} 看不到清军鸟枪兵`).toContain('en_qing_rifleman');
     }
   });
 
-  it('戊戌前三波都有弹幕来源（用户反馈的那一幕）', () => {
+  it('戊戌的追兵里有弹幕来源（用户反馈的那一幕）', () => {
     const node = nodes.nodes.find((n) => n.id === 'nd_1898_coup_battle')!;
-    for (const w of (node.params.waves ?? []).slice(0, 3)) {
-      expect(w.spawns.some((s) => s.enemy === 'en_qing_rifleman')).toBe(true);
-    }
+    const raw = node.params.breakout_enemy;
+    const ids = typeof raw === 'string' ? [raw] : Array.isArray(raw) ? raw.map(String) : [];
+    expect(ids).toContain('en_qing_rifleman');
   });
 });
 

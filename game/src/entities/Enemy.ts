@@ -10,6 +10,12 @@ import { PALETTE, SHIP_ART_SETS, SHIP_TEX, TILE, unitArtOf } from '../core/const
 import { presenceOf, meleeSwingHits, type PresenceDef } from '../core/combatPresence';
 import { makePresenceAura, spawnDebris } from '../gfx/CombatFx';
 import { computeDamage, normalizeDamage, type Rng } from '../core/balance';
+import {
+  BOSS_MOVE_RECOVER,
+  BOSS_MOVE_TELEGRAPH,
+  resolveMoveParams,
+  type ResolvedBossMove,
+} from '../core/bossMoves';
 import { advanceWithCollision, ENEMY_FOOT, isFootBlocked } from '../core/space';
 import type { BalanceConfig, BossPhase, EnemyDef } from '../core/types';
 import { FONT_UI } from '../gfx/TextStyle';
@@ -21,12 +27,31 @@ export interface EnemyCallbacks {
   onRangedAttack: (from: Enemy, tx: number, ty: number) => void;
   onDeath: (enemy: Enemy) => void;
   onTelegraph?: (enemy: Enemy, radius: number) => void;
-  /** Boss 招式：舷炮齐射（count 发，扇形 spreadDeg 度） */
-  onVolley?: (enemy: Enemy, count: number, spreadDeg: number) => void;
+  /** Boss 招式：扇形弹幕（count 发，扇形 spreadDeg 度，dmgMult 倍伤害） */
+  onVolley?: (enemy: Enemy, count: number, spreadDeg: number, dmgMult: number) => void;
+  /** Boss 招式：排枪 —— 直线快速连发 */
+  onLine?: (enemy: Enemy, count: number, dmgMult: number) => void;
+  /** Boss 招式：开花弹 —— 全向环形弹幕 */
+  onRing?: (enemy: Enemy, count: number, dmgMult: number) => void;
+  /** Boss 招式：炮火覆盖 —— 地面红圈预警后落弹 */
+  onRain?: (enemy: Enemy, count: number, spreadDeg: number, dmgMult: number) => void;
+  /** Boss 招式：预判落弹 —— 红圈落弹 + 一发打在玩家跑动方向的前方 */
+  onSalvo?: (enemy: Enemy, count: number, spreadDeg: number, dmgMult: number) => void;
   /** Boss 招式：投放登陆艇 / 召唤援兵 */
   onSummon?: (enemy: Enemy, enemyId: string, count: number) => void;
   /** Boss 招式：撞角冲刺（方向为单位向量） */
   onCharge?: (enemy: Enemy, dirX: number, dirY: number) => void;
+  /** Boss 招式：狂暴 —— 自身提速提伤（表现由场景做） */
+  onEnrage?: (enemy: Enemy) => void;
+  /**
+   * Boss 招式：冷枪 —— 两条回调。
+   * `onSnipeAim` 在**前摇开始**时发，场景画红线预警；`onSnipe` 在前摇结束、子弹出膛时发。
+   * 瞄准点在起手那一刻就锁死，所以玩家看到红线再走位一定躲得掉。
+   */
+  onSnipeAim?: (enemy: Enemy, tx: number, ty: number) => void;
+  onSnipe?: (enemy: Enemy, tx: number, ty: number, dmgMult: number) => void;
+  /** Boss 招式起手：场景据此播报招式名（战斗字幕） */
+  onMove?: (enemy: Enemy, move: ResolvedBossMove) => void;
   /**
    * 近战挥砍的「看得见的动作」。
    *
@@ -36,19 +61,24 @@ export interface EnemyCallbacks {
    * （`combatPresence.attackReach / attackArcDeg`），看得见的就是打得着的。
    */
   onMeleeSwing?: (enemy: Enemy, angle: number, reach: number, arcDeg: number) => void;
+  /** 爆破手：自爆（范围伤害由场景结算），`interrupted` 表示被打断 */
+  onExplode?: (enemy: Enemy, radius: number, damage: number) => void;
+  /** 盾兵：盾牌被打碎 */
+  onShieldBreak?: (enemy: Enemy) => void;
 }
 
 /** Boss 招式执行状态 */
 interface BossAction {
-  kind: 'broadside' | 'landing_boat' | 'ram';
+  /** 解析后的招式（种类 + 名字 + 数值） */
+  move: ResolvedBossMove;
   /** 前摇剩余（ms） */
   windup: number;
   /** 是否已经打出效果 */
   fired: boolean;
+  /** 冷枪在起手那一刻锁定的瞄准点 */
+  aimX: number;
+  aimY: number;
 }
-
-const BOSS_TELEGRAPH = { broadside: 700, landing_boat: 480, ram: 640 } as const;
-const BOSS_RECOVER = { broadside: 1900, landing_boat: 2100, ram: 1500 } as const;
 
 /**
  * Boss 招式间隔的整体倍率（甲方「敌方射速翻倍」）。
@@ -93,6 +123,11 @@ export class Enemy {
    * 由场景调用 applyAuras() 统一刷新；指挥官被打死后立刻回到 1（先打指挥官有回报）。
    */
   auraMult = 1;
+  /**
+   * 光环减伤倍率（默认 1）。旗手在场时周围友军受到的伤害按这个倍率打折；
+   * 旗手一死立刻回到 1。applyAuras() 是唯一写入点。
+   */
+  guardMult = 1;
 
   /** 血条：老师要求「敌人、精英、BOSS 全部显示血条」 */
   private hpBg: Phaser.GameObjects.Rectangle;
@@ -123,6 +158,8 @@ export class Enemy {
   private counterCd = 0;
   /** 还手的红圈提示还没播：提示要场景画，放到下一次 update 里发 */
   private counterTellPending = false;
+  /** 盾碎了：通知场景放一次碎盾表现（takeDamage 里没有回调包） */
+  private shieldBreakPending = false;
   /** 上一帧的玩家位置：挨打发生在 takeDamage（那里没有回调包），还手判定要用它 */
   private lastPlayer: { x: number; y: number; alive: boolean } | null = null;
   /** Boss 过场停手标志：`haltActions()` 之后不许被「挨打提前」重新点着 */
@@ -137,6 +174,21 @@ export class Enemy {
   private weakpointMs = 0;
   readonly isBoss: boolean;
 
+  /* ---------- 行为原型（v4.0） ---------- */
+
+  /** 行为原型；没写就是「按 tier 走老行为」 */
+  readonly behavior: 'shield' | 'bomber' | 'sniper' | 'banner' | null;
+  /** 盾兵：盾牌剩余格数，0 = 已碎 */
+  shieldCharges: number;
+  private readonly shieldMax: number;
+  /** 盾兵：身前的盾弧（碎盾后销毁） */
+  private shieldArc: Phaser.GameObjects.Arc | null = null;
+  /** 爆破手：引信是否点着了（点着时被打断 = 哑火） */
+  fuseLit = false;
+  /** 狙击手 / 爆破手：起手那一刻锁定的目标点 */
+  private aimX = 0;
+  private aimY = 0;
+
   /**
    * Boss 阶段切换回调（v2.6 海战「逐步推进紧张局势」用）。
    *
@@ -149,6 +201,11 @@ export class Enemy {
   private bossTimer = 2000;
   private bossAction: BossAction | null = null;
   private bossCycle = 0;
+  /**
+   * 狂暴（`enrage` 招式）是否已生效。生效后招式间隔再减半、伤害 +25%。
+   * 整场只叠加一次：同一招连放两次不会叠成四倍速。
+   */
+  enraged = false;
   /**
    * 半血「全屏打击」是否已经放过（甲方：剧情杀，只放一次）。
    * 放在实体上而不是场景里：场景切节点会重建实体，这个标志天然跟着「这一场」走。
@@ -165,6 +222,9 @@ export class Enemy {
     this.homeX = x;
     this.homeY = y;
     this.isBoss = def.tier === 'boss';
+    this.behavior = def.ai_params?.behavior ?? null;
+    this.shieldMax = def.ai_params?.shield_charges ?? 5;
+    this.shieldCharges = this.behavior === 'shield' ? this.shieldMax : 0;
 
     const size = def.size ?? { w: 24, h: 32 };
     this.rig = new CharacterRig(scene, x, y, {
@@ -254,6 +314,15 @@ export class Enemy {
         .setOrigin(0.5)
         .setDepth(99);
     }
+
+    // ---- 盾兵：身前一道弧形的盾，读得出「正面打不动」 ----
+    if (this.behavior === 'shield') {
+      this.shieldArc = scene.add
+        .arc(x, y - 10, 15, -58, 58, false)
+        .setStrokeStyle(3, PALETTE.paper, 0.95)
+        .setFillStyle(PALETTE.greyLight, 0.35)
+        .setDepth(21);
+    }
   }
 
   private auraRing: Phaser.GameObjects.Arc | null = null;
@@ -280,8 +349,42 @@ export class Enemy {
     }
     if (this.auraRing) this.auraRing.setPosition(this.x, this.y + 8).setVisible(this.alive);
     this.auraGlow?.setPosition(this.x, this.y + 8).setVisible(this.alive);
+    // 盾弧跟着身体与朝向走；碎了就不画
+    if (this.shieldArc) {
+      this.shieldArc
+        .setPosition(this.x, this.y - 10)
+        .setAngle(this.facingDeg())
+        .setVisible(this.alive && this.shieldCharges > 0)
+        // 盾越残越淡：看一眼就知道还剩几格
+        .setAlpha(0.35 + 0.65 * (this.shieldCharges / this.shieldMax));
+    }
     // 舰船残血换破损帧（内部去重，够每帧调）
     if (this.def.body === 'ship') this.rig.setDamaged(this.hpRatio <= 0.35);
+  }
+
+  /** 当前朝向的角度（度）：右 0 / 下 90 / 左 180 / 上 270 */
+  private facingDeg(): number {
+    const f = this.rig.currentFacing;
+    return f === 'right' ? 0 : f === 'down' ? 90 : f === 'left' ? 180 : 270;
+  }
+
+  /** 头顶小字（挡刀、破盾、哑火……），和伤害飘字同一套淡出 */
+  private spawnNote(text: string, color: string): void {
+    const t = this.scene.add
+      .text(this.x, this.y - 30, text, {
+        fontFamily: FONT_UI,
+        fontSize: '9px',
+        color,
+      })
+      .setOrigin(0.5)
+      .setDepth(96);
+    this.scene.tweens.add({
+      targets: t,
+      y: t.y - 12,
+      alpha: 0,
+      duration: 620,
+      onComplete: () => t.destroy(),
+    });
   }
 
   get x(): number {
@@ -381,9 +484,30 @@ export class Enemy {
    * 「攻击力 × 倍率 × 各种加成」的浮点乘积（剑气就是这么给的）。以前直接拿浮点减血，
    * 怪物血量变成 43.150000000000006，头顶飘字写着 `21.849999999999998`。
    */
-  takeDamage(damage: number, crit: boolean, cfg: BalanceConfig): boolean {
+  takeDamage(
+    damage: number,
+    crit: boolean,
+    cfg: BalanceConfig,
+    from?: { x: number; y: number },
+  ): boolean {
     if (!this.alive) return false;
-    const dmg = normalizeDamage(damage);
+    // 旗手光环的减伤在这里生效（唯一入口），取整仍交给 normalizeDamage
+    let dmg = normalizeDamage(damage * this.guardMult);
+    // ---- 盾兵：正面 ±75° 内的伤害只吃 15%，每挡一下掉一格盾 ----
+    if (this.shieldCharges > 0 && from) {
+      const toAtk = Phaser.Math.RadToDeg(Math.atan2(from.y - this.y, from.x - this.x));
+      const diff = Math.abs(Phaser.Math.Angle.WrapDegrees(toAtk - this.facingDeg()));
+      if (diff <= 75) {
+        dmg = Math.max(1, Math.round(dmg * 0.15));        this.shieldCharges -= 1;
+        if (this.shieldCharges <= 0) {
+          this.spawnNote('破盾！', '#F0C419');
+          this.shieldBreakPending = true;
+          this.stun(1200);
+        } else {
+          this.spawnNote('挡', '#C2BCD1');
+        }
+      }
+    }
     const prevHp = this.hp;
     this.hp = Math.max(0, this.hp - dmg);
     // 闪白时长按档位：杂鱼 40ms 一闪就没，Boss 110ms 能看出「这一下他扛住了」
@@ -452,6 +576,21 @@ export class Enemy {
   /** 进入弱点期：此时受到的伤害按武器倍率 ×2.5 计（设计书 6.1.3） */
   setWeakpoint(ms: number): void {
     this.weakpointMs = Math.max(this.weakpointMs, ms);
+    // 每次弱点期给一次「处决」机会（v4.0）：破绽窗口里第一下近战是处决
+    this.executeReady = true;
+  }
+
+  /** 弱点期里还没被处决过 */
+  private executeReady = false;
+
+  /**
+   * 消耗一次处决机会。返回 true 表示这一下是处决（场景据此放处决表现与额外伤害）。
+   * 每个弱点期只有一次 —— 破绽是「一次打穿」，不是「站着连砍」。
+   */
+  takeExecute(): boolean {
+    if (!this.executeReady || !this.isWeakpoint) return false;
+    this.executeReady = false;
+    return true;
   }
 
   /**
@@ -479,10 +618,10 @@ export class Enemy {
       if (act.windup <= 0 && !act.fired) {
         act.fired = true;
         this.rig.setAlpha(1);
-        this.fireBossAction(act, player, cb);
+        this.fireBossAction(act, cb);
       }
-      if (act.windup <= 0 && act.fired && act.kind !== 'ram') {
-        // ram 由场景的补间结束回调负责收尾
+      if (act.windup <= 0 && act.fired && act.move.kind !== 'charge') {
+        // charge 由场景的补间结束回调负责收尾
         this.bossAction = null;
       }
       this.rig.tick(dtMs, false);
@@ -494,42 +633,86 @@ export class Enemy {
 
     this.bossTimer -= dtMs;
     if (this.bossTimer <= 0 && player.alive) {
-      const attacks = this.currentPhase(cfg)?.attacks ?? ['broadside'];
-      const kind = attacks[this.bossCycle % attacks.length] as BossAction['kind'];
+      const attacks = this.currentPhase(cfg)?.attacks ?? ['volley'];
+      const raw = attacks[this.bossCycle % attacks.length];
       this.bossCycle += 1;
-      this.bossAction = { kind, windup: BOSS_TELEGRAPH[kind] ?? 600, fired: false };
-      this.bossTimer = (BOSS_RECOVER[kind] ?? 1800) * BOSS_RECOVER_SCALE;
+      const move = resolveMoveParams(this.def, raw);
+      this.bossAction = {
+        move,
+        windup: BOSS_MOVE_TELEGRAPH[move.kind],
+        fired: false,
+        // 冷枪的瞄准点在**起手**就锁死：玩家看到红线再走位一定躲得掉
+        aimX: player.x,
+        aimY: player.y,
+      };
+      this.bossTimer = BOSS_MOVE_RECOVER[move.kind] * BOSS_RECOVER_SCALE * (this.enraged ? 0.5 : 1);
       cb.onTelegraph?.(this, 0);
+      cb.onMove?.(this, move);
+      if (move.kind === 'snipe') cb.onSnipeAim?.(this, player.x, player.y);
     }
     this.rig.tick(dtMs, false);
     this.rig.setDepth(20 + this.rig.y * 0.01);
     this.syncBar();
   }
 
-  private fireBossAction(
-    act: BossAction,
-    player: { x: number; y: number },
-    cb: EnemyCallbacks,
-  ): void {
+  private fireBossAction(act: BossAction, cb: EnemyCallbacks): void {
     this.rig.playAttack();
-    switch (act.kind) {
-      case 'broadside':
-        cb.onVolley?.(this, 5, 26);
+    const { kind, count, spreadDeg } = act.move;
+    // 狂暴后所有伤害招式再 +25%
+    const mult = act.move.dmgMult * (this.enraged ? 1.25 : 1);
+    switch (kind) {
+      case 'volley':
+        cb.onVolley?.(this, count, spreadDeg, mult);
         break;
-      case 'landing_boat': {
+      case 'line':
+        cb.onLine?.(this, count, mult);
+        break;
+      case 'ring':
+        cb.onRing?.(this, count, mult);
+        break;
+      case 'rain':
+        cb.onRain?.(this, count, spreadDeg, mult);
+        break;
+      case 'salvo':
+        cb.onSalvo?.(this, count, spreadDeg, mult);
+        break;
+      case 'summon': {
         const adds = this.currentPhase({} as BalanceConfig)?.adds;
-        if (adds) cb.onSummon?.(this, adds, 2);
-        else cb.onVolley?.(this, 3, 20);
+        if (adds) cb.onSummon?.(this, adds, count);
+        else cb.onVolley?.(this, 3, 20, mult);
         break;
       }
-      case 'ram': {
-        const dx = player.x - this.x;
-        const dy = player.y - this.y;
+      case 'charge': {
+        const dx = act.aimX - this.x;
+        const dy = act.aimY - this.y;
         const len = Math.hypot(dx, dy) || 1;
         cb.onCharge?.(this, dx / len, dy / len);
         break;
       }
+      case 'enrage':
+        if (!this.enraged) {
+          this.enraged = true;
+          cb.onEnrage?.(this);
+        }
+        break;
+      case 'snipe':
+        cb.onSnipe?.(this, act.aimX, act.aimY, mult);
+        break;
     }
+  }
+
+  /** Boss 当前阶段号（0 起），场景据此取 `barks.phase` 的台词 */
+  get phase(): number {
+    return this.phaseIndex;
+  }
+
+  /** 取一句战场台词；没写就返回 null，调用方自己决定要不要播 */
+  bark(kind: 'enter' | 'phase' | 'death'): string | null {
+    const b = this.def.barks;
+    if (!b) return null;
+    if (kind === 'enter') return b.enter ?? null;
+    if (kind === 'death') return b.death ?? null;
+    return b.phase?.[this.phaseIndex] ?? null;
   }
 
   /**
@@ -587,6 +770,7 @@ export class Enemy {
     this.lastPlayer = player;
     if (this.counterCd > 0) this.counterCd = Math.max(0, this.counterCd - dtMs);
     if (this.weakpointMs > 0) this.weakpointMs -= dtMs;
+    else this.executeReady = false;
     // 血条受击抖动随时间衰减（220ms 抖完）。Boss 的 barShake 恒为 0，不走这条。
     if (this.barShake > 0) this.barShake = Math.max(0, this.barShake - dtMs / 220);
 
@@ -600,6 +784,18 @@ export class Enemy {
     if (this.counterTellPending) {
       this.counterTellPending = false;
       cb.onTelegraph?.(this, this.presence.attackReach + 4);
+    }
+    if (this.shieldBreakPending) {
+      this.shieldBreakPending = false;
+      cb.onShieldBreak?.(this);
+    }
+
+    // 旗手：不上前、不打人，只给周围友军加光环 —— 玩家必须先杀它
+    if (this.behavior === 'banner') {
+      this.rig.tick(dtMs, false);
+      this.rig.setDepth(20 + this.rig.y * 0.01);
+      this.syncBar();
+      return;
     }
 
     const p = this.def.ai_params;
@@ -624,11 +820,22 @@ export class Enemy {
         }
         if (dist <= p.attack_range) {
           this.state = 'windup';
-          this.stateTimer = p.attack_windup_ms;
+          this.stateTimer =
+            this.behavior === 'bomber' ? (p.fuse_ms ?? 900) : p.attack_windup_ms;
           this.countering = false;
           // 蓄力开始就把方向锁死：后撤、绕背能躲开，而不是「时间到必中」
           this.swingAngle = Math.atan2(player.y - this.y, player.x - this.x);
+          this.aimX = player.x;
+          this.aimY = player.y;
           cb.onTelegraph?.(this, p.attack_range);
+          if (this.behavior === 'bomber') this.fuseLit = true;
+          if (this.behavior === 'sniper') cb.onSnipeAim?.(this, player.x, player.y);
+          break;
+        }
+        // 狙击手不贴脸：被逼近了就往后撤，保持距离才有威胁
+        if (this.behavior === 'sniper' && dist < 70) {
+          const away = Math.atan2(this.y - player.y, this.x - player.x);
+          this.stepToward(this.x + Math.cos(away) * 40, this.y + Math.sin(away) * 40, dtMs, map);
           break;
         }
         this.stepToward(player.x, player.y, dtMs, map);
@@ -637,6 +844,10 @@ export class Enemy {
       case 'windup': {
         this.stateTimer -= dtMs;
         if (this.stateTimer <= 0) {
+          if (this.behavior === 'bomber') {
+            this.explode(cb);
+            return;
+          }
           this.performAttack(player, cfg, cb, rng);
           this.state = 'cooldown';
           this.stateTimer = p.attack_cooldown_ms;
@@ -649,6 +860,8 @@ export class Enemy {
         break;
       }
       case 'stunned': {
+        // 被打断的引信直接哑火：这是「先手打断爆破手」的回报
+        this.fuseLit = false;
         this.stateTimer -= dtMs;
         if (this.stateTimer <= 0) this.state = 'chase';
         break;
@@ -686,6 +899,10 @@ export class Enemy {
     rng: Rng,
   ): void {
     this.rig.playAttack();
+    if (this.behavior === 'sniper') {
+      cb.onSnipe?.(this, this.aimX, this.aimY, this.def.ai_params?.snipe_mult ?? 2.2);
+      return;
+    }
     if (this.def.tier === 'ranged') {
       cb.onRangedAttack(this, player.x, player.y);
       return;
@@ -715,6 +932,23 @@ export class Enemy {
       rng,
     );
     cb.onPlayerHit(res.damage, this);
+  }
+
+  /**
+   * 爆破手：引信烧完，原地炸开。
+   *
+   * 伤害与范围都交给场景结算（`onExplode`），这里只负责「把自己炸死」——
+   * 死了照样走 `onDeath`，波次计数与掉落都不会漏。
+   */
+  private explode(cb: EnemyCallbacks): void {
+    const p = this.def.ai_params;
+    this.fuseLit = false;
+    cb.onExplode?.(this, p.explode_radius ?? 44, this.atk * this.auraMult * 2.2);
+    this.hp = 0;
+    this.alive = false;
+    this.rig.playDeath(undefined, 200);
+    this.syncBar();
+    cb.onDeath(this);
   }
 
   private stepToward(tx: number, ty: number, dtMs: number, map: MapRenderer): void {
@@ -764,6 +998,8 @@ export class Enemy {
     this.hpArmor.length = 0;
     this.auraRing?.destroy();
     this.auraGlow?.destroy();
+    this.shieldArc?.destroy();
+    this.shieldArc = null;
     this.rig.destroy();
   }
 

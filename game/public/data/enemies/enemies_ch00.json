@@ -119,7 +119,7 @@
       70
      ],
      "attacks": [
-      "broadside"
+      "salvo"
      ],
      "adds": null,
      "weakpoint": false
@@ -130,8 +130,8 @@
       35
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "salvo",
+      "summon"
      ],
      "adds": "en_uk_infantry",
      "weakpoint": false
@@ -142,8 +142,8 @@
       0
      ],
      "attacks": [
-      "broadside",
-      "ram"
+      "salvo",
+      "volley"
      ],
      "adds": null,
      "weakpoint": true
@@ -161,6 +161,31 @@
     "hit_line": "蒸汽炮舰只用了主炮的一轮齐射。虎门的岸炮连它的铁壳都打不穿。",
     "hp_mult": 3,
     "warn_ms": 2600
+   },
+   "boss_moves": {
+    "salvo": {
+     "name": "舰炮预判齐射",
+     "count": 3,
+     "spread_deg": 44
+    },
+    "summon": {
+     "name": "放下登陆艇",
+     "count": 2
+    },
+    "volley": {
+     "name": "舷炮齐射",
+     "count": 5,
+     "spread_deg": 26
+    }
+   },
+   "barks": {
+    "enter": "铁壳舰压上来了。岸炮打不穿船壳——那就盯住它的炮位。",
+    "phase": [
+     null,
+     "登陆艇下水！他们要抢滩，堵住垛口！",
+     "主炮转向炮台——全都趴下！"
+    ],
+    "death": null
    }
   },
   {
@@ -210,14 +235,14 @@
    }
   },
   {
-  "id": "en_qing_cavalry",
-  "name": "清军马队",
-  "tier": "standard",
-  "hp_base": 70,
-  "atk_base": 15,
-  "def_base": 3,
-  "spd": 1.4,
-  "ai_params": {
+   "id": "en_qing_cavalry",
+   "name": "清军马队",
+   "tier": "standard",
+   "hp_base": 70,
+   "atk_base": 15,
+   "def_base": 3,
+   "spd": 1.4,
+   "ai_params": {
     "detect_radius": 200,
     "attack_range": 28,
     "attack_windup_ms": 620,
@@ -278,7 +303,7 @@
       66
      ],
      "attacks": [
-      "broadside"
+      "line"
      ],
      "adds": null,
      "weakpoint": false
@@ -289,8 +314,8 @@
       33
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "line",
+      "summon"
      ],
      "adds": "en_qing_green",
      "weakpoint": false
@@ -301,7 +326,8 @@
       0
      ],
      "attacks": [
-      "ram"
+      "ring",
+      "charge"
      ],
      "adds": null,
      "weakpoint": true
@@ -311,6 +337,32 @@
    "size": {
     "w": 28,
     "h": 36
+   },
+   "boss_moves": {
+    "line": {
+     "name": "排枪三段击",
+     "count": 4
+    },
+    "summon": {
+     "name": "营兵压上",
+     "count": 2
+    },
+    "ring": {
+     "name": "开花弹",
+     "count": 10
+    },
+    "charge": {
+     "name": "督战冲阵"
+    }
+   },
+   "barks": {
+    "enter": "结硬寨，打呆仗。",
+    "phase": [
+     null,
+     "排枪——放！",
+     "城墙已破，随我入城。"
+    ],
+    "death": "曾帅，天京拿下了。"
    }
   },
   {
@@ -336,7 +388,7 @@
       50
      ],
      "attacks": [
-      "broadside"
+      "volley"
      ],
      "adds": null,
      "weakpoint": false
@@ -347,8 +399,8 @@
       0
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "snipe",
+      "summon"
      ],
      "adds": "en_qing_cavalry",
      "weakpoint": true
@@ -358,6 +410,29 @@
    "size": {
     "w": 28,
     "h": 36
+   },
+   "boss_moves": {
+    "volley": {
+     "name": "洋枪齐射",
+     "count": 6,
+     "spread_deg": 20
+    },
+    "snipe": {
+     "name": "洋枪点射",
+     "dmg_mult": 2.2
+    },
+    "summon": {
+     "name": "马队包抄",
+     "count": 2
+    }
+   },
+   "barks": {
+    "enter": "这支洋枪队，是拿银子堆出来的。",
+    "phase": [
+     null,
+     "马队绕过去，断他们的后路！"
+    ],
+    "death": "枪……卡壳了。"
    }
   },
   {
@@ -498,7 +573,7 @@
       60
      ],
      "attacks": [
-      "broadside"
+      "rain"
      ],
      "adds": null,
      "weakpoint": false
@@ -509,8 +584,8 @@
       25
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "ring",
+      "summon"
      ],
      "adds": "en_bandit",
      "weakpoint": false
@@ -521,7 +596,8 @@
       0
      ],
      "attacks": [
-      "ram"
+      "enrage",
+      "charge"
      ],
      "adds": null,
      "weakpoint": true
@@ -531,6 +607,36 @@
    "size": {
     "w": 30,
     "h": 38
+   },
+   "boss_moves": {
+    "rain": {
+     "name": "滚石",
+     "count": 3,
+     "spread_deg": 30
+    },
+    "ring": {
+     "name": "火药桶",
+     "count": 9
+    },
+    "summon": {
+     "name": "喽啰齐上",
+     "count": 3
+    },
+    "enrage": {
+     "name": "红了眼"
+    },
+    "charge": {
+     "name": "扑杀"
+    }
+   },
+   "barks": {
+    "enter": "寨子里的东西，一件也别想带走。",
+    "phase": [
+     null,
+     "放火药桶！烧他娘的！",
+     "老子跟你拼了！"
+    ],
+    "death": "这寨子……守了二十年。"
    }
   },
   {
@@ -669,7 +775,7 @@
       70
      ],
      "attacks": [
-      "broadside"
+      "line"
      ],
      "adds": null,
      "weakpoint": false
@@ -680,8 +786,8 @@
       35
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "line",
+      "salvo"
      ],
      "adds": "en_jp_infantry",
      "weakpoint": false
@@ -692,10 +798,10 @@
       0
      ],
      "attacks": [
-      "broadside",
-      "ram"
+      "line",
+      "charge"
      ],
-     "adds": "en_jp_officer",
+     "adds": null,
      "weakpoint": true
     }
    ],
@@ -705,7 +811,30 @@
     "h": 48
    },
    "body": "ship",
-   "ship_art": "yoshino"
+   "ship_art": "yoshino",
+   "boss_moves": {
+    "line": {
+     "name": "速射炮",
+     "count": 5
+    },
+    "salvo": {
+     "name": "主炮预判齐射",
+     "count": 3,
+     "spread_deg": 50
+    },
+    "charge": {
+     "name": "撞角"
+    }
+   },
+   "barks": {
+    "enter": "吉野号，航速二十三节。致远追不上它。",
+    "phase": [
+     null,
+     "主炮转向——目标，致远！",
+     "它要撞过来！稳住舵！"
+    ],
+    "death": null
+   }
   },
   {
    "id": "en_boss_qing_zhitong",
@@ -730,7 +859,7 @@
       66
      ],
      "attacks": [
-      "broadside"
+      "ring"
      ],
      "adds": null,
      "weakpoint": false
@@ -741,8 +870,8 @@
       33
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "snipe",
+      "summon"
      ],
      "adds": "en_qing_green",
      "weakpoint": false
@@ -753,7 +882,8 @@
       0
      ],
      "attacks": [
-      "ram"
+      "enrage",
+      "charge"
      ],
      "adds": null,
      "weakpoint": true
@@ -763,6 +893,35 @@
    "size": {
     "w": 28,
     "h": 36
+   },
+   "boss_moves": {
+    "ring": {
+     "name": "四面合围",
+     "count": 10
+    },
+    "snipe": {
+     "name": "冷枪",
+     "dmg_mult": 2.2
+    },
+    "summon": {
+     "name": "调兵围堵",
+     "count": 2
+    },
+    "enrage": {
+     "name": "格杀勿论"
+    },
+    "charge": {
+     "name": "纵马冲撞"
+    }
+   },
+   "barks": {
+    "enter": "奉旨拿人。抗旨者，就地正法。",
+    "phase": [
+     null,
+     "四面合围，一个也不许走脱！",
+     "乱党！格杀勿论！"
+    ],
+    "death": "宫里……还要我做什么。"
    }
   },
   {
@@ -811,7 +970,7 @@
       66
      ],
      "attacks": [
-      "broadside"
+      "line"
      ],
      "adds": null,
      "weakpoint": false
@@ -822,8 +981,8 @@
       33
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "line",
+      "summon"
      ],
      "adds": "en_qing_green",
      "weakpoint": false
@@ -834,7 +993,7 @@
       0
      ],
      "attacks": [
-      "ram"
+      "charge"
      ],
      "adds": null,
      "weakpoint": true
@@ -844,6 +1003,28 @@
    "size": {
     "w": 28,
     "h": 36
+   },
+   "boss_moves": {
+    "line": {
+     "name": "排枪三段击",
+     "count": 3
+    },
+    "summon": {
+     "name": "调营兵",
+     "count": 2
+    },
+    "charge": {
+     "name": "提刀冲阵"
+    }
+   },
+   "barks": {
+    "enter": "长毛贼，也敢动朝廷的营盘？",
+    "phase": [
+     null,
+     "结阵！别叫他们冲散了！",
+     "营门破了……顶住！"
+    ],
+    "death": "广西的营盘，就这么丢了。"
    }
   },
   {
@@ -869,7 +1050,7 @@
       66
      ],
      "attacks": [
-      "broadside"
+      "volley"
      ],
      "adds": null,
      "weakpoint": false
@@ -880,8 +1061,8 @@
       33
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "ring",
+      "summon"
      ],
      "adds": "en_taiping_bing",
      "weakpoint": false
@@ -892,7 +1073,8 @@
       0
      ],
      "attacks": [
-      "ram"
+      "enrage",
+      "charge"
      ],
      "adds": null,
      "weakpoint": true
@@ -902,6 +1084,36 @@
    "size": {
     "w": 28,
     "h": 36
+   },
+   "boss_moves": {
+    "volley": {
+     "name": "天父降旨",
+     "count": 4,
+     "spread_deg": 30
+    },
+    "ring": {
+     "name": "天父下凡",
+     "count": 12
+    },
+    "summon": {
+     "name": "东殿亲兵",
+     "count": 2
+    },
+    "enrage": {
+     "name": "降神"
+    },
+    "charge": {
+     "name": "神威冲撞"
+    }
+   },
+   "barks": {
+    "enter": "天父下凡，尔等还不跪下？",
+    "phase": [
+     null,
+     "朕乃天父！谁敢动东殿！",
+     "东殿的兵，全调过来！"
+    ],
+    "death": "天父……弃我了。"
    }
   },
   {
@@ -927,7 +1139,7 @@
       66
      ],
      "attacks": [
-      "broadside"
+      "line"
      ],
      "adds": null,
      "weakpoint": false
@@ -938,8 +1150,8 @@
       33
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "snipe",
+      "summon"
      ],
      "adds": "en_taiping_bing",
      "weakpoint": false
@@ -950,7 +1162,8 @@
       0
      ],
      "attacks": [
-      "ram"
+      "enrage",
+      "charge"
      ],
      "adds": null,
      "weakpoint": true
@@ -960,6 +1173,35 @@
    "size": {
     "w": 28,
     "h": 36
+   },
+   "boss_moves": {
+    "line": {
+     "name": "亲兵排枪",
+     "count": 3
+    },
+    "snipe": {
+     "name": "冷枪",
+     "dmg_mult": 2.0
+    },
+    "summon": {
+     "name": "北殿兵",
+     "count": 2
+    },
+    "enrage": {
+     "name": "屠城令"
+    },
+    "charge": {
+     "name": "提刀追杀"
+    }
+   },
+   "barks": {
+    "enter": "奉诏清君侧。挡我者，同罪。",
+    "phase": [
+     null,
+     "东殿余党，一个不留。",
+     "杀！杀到没人敢再提东王！"
+    ],
+    "death": "天王……容不得我。"
    }
   },
   {
@@ -985,7 +1227,7 @@
       66
      ],
      "attacks": [
-      "broadside"
+      "rain"
      ],
      "adds": null,
      "weakpoint": false
@@ -996,8 +1238,8 @@
       33
      ],
      "attacks": [
-      "broadside",
-      "landing_boat"
+      "rain",
+      "line"
      ],
      "adds": "en_uk_infantry",
      "weakpoint": false
@@ -1008,7 +1250,8 @@
       0
      ],
      "attacks": [
-      "ram"
+      "ring",
+      "charge"
      ],
      "adds": null,
      "weakpoint": true
@@ -1024,6 +1267,254 @@
     "hit_line": "城墙上的太平军一排排倒下。这不是一支军队在打另一支军队，是两个时代在打一个时代。",
     "hp_mult": 3,
     "warn_ms": 2600
+   },
+   "boss_moves": {
+    "rain": {
+     "name": "洋炮轰击",
+     "count": 4,
+     "spread_deg": 50
+    },
+    "line": {
+     "name": "联军排枪",
+     "count": 4
+    },
+    "ring": {
+     "name": "开花弹",
+     "count": 11
+    },
+    "charge": {
+     "name": "督战冲阵"
+    }
+   },
+   "barks": {
+    "enter": "湘军的枪，英国人的炮。这一仗，没得守。",
+    "phase": [
+     null,
+     "排枪上前，洋炮压住城头！",
+     "城破了。降者免死。"
+    ],
+    "death": "天京……到底还是拿下了。"
+   }
+  },
+  {
+   "id": "en_boss_wuchang",
+   "name": "湖北新军统制",
+   "tier": "boss",
+   "hp_base": 660,
+   "atk_base": 32,
+   "def_base": 9,
+   "spd": 0.72,
+   "ai_params": {
+    "detect_radius": 230,
+    "attack_range": 40,
+    "attack_windup_ms": 500,
+    "attack_cooldown_ms": 280
+   },
+   "frames": 43,
+   "atlas": "placeholder",
+   "boss_phases": [
+    {
+     "hp_pct": [
+      100,
+      66
+     ],
+     "attacks": [
+      "ring"
+     ],
+     "adds": null,
+     "weakpoint": false
+    },
+    {
+     "hp_pct": [
+      66,
+      33
+     ],
+     "attacks": [
+      "line",
+      "summon"
+     ],
+     "adds": "en_qing_green",
+     "weakpoint": false
+    },
+    {
+     "hp_pct": [
+      33,
+      0
+     ],
+     "attacks": [
+      "rain",
+      "charge"
+     ],
+     "adds": null,
+     "weakpoint": true
+    }
+   ],
+   "boss_moves": {
+    "ring": {
+     "name": "开花弹",
+     "count": 10
+    },
+    "line": {
+     "name": "新军排枪",
+     "count": 4
+    },
+    "summon": {
+     "name": "督战队",
+     "count": 2
+    },
+    "rain": {
+     "name": "炮队轰击",
+     "count": 3,
+     "spread_deg": 40
+    },
+    "charge": {
+     "name": "督战冲杀"
+    }
+   },
+   "barks": {
+    "enter": "楚望台的炮，是我下的令。",
+    "phase": [
+     null,
+     "督战队上前！退后者斩！",
+     "炮队——给我轰平楚望台！"
+    ],
+    "death": "瑞督……早该撤了。"
+   },
+   "color": "#3A2F4A",
+   "size": {
+    "w": 28,
+    "h": 36
+   }
+  },
+  {
+   "id": "en_qing_shield",
+   "name": "清军藤牌兵",
+   "tier": "standard",
+   "hp_base": 85,
+   "atk_base": 9,
+   "def_base": 6,
+   "spd": 0.5,
+   "ai_params": {
+    "detect_radius": 140,
+    "attack_range": 28,
+    "attack_windup_ms": 460,
+    "attack_cooldown_ms": 420,
+    "behavior": "shield",
+    "shield_charges": 5
+   },
+   "frames": 43,
+   "atlas": "placeholder",
+   "boss_phases": null,
+   "color": "#2F4A3A",
+   "size": {
+    "w": 24,
+    "h": 32
+   }
+  },
+  {
+   "id": "en_uk_sapper",
+   "name": "英军工兵",
+   "tier": "standard",
+   "hp_base": 55,
+   "atk_base": 10,
+   "def_base": 2,
+   "spd": 0.95,
+   "ai_params": {
+    "detect_radius": 160,
+    "attack_range": 30,
+    "attack_windup_ms": 900,
+    "attack_cooldown_ms": 600,
+    "behavior": "bomber",
+    "fuse_ms": 900,
+    "explode_radius": 46
+   },
+   "frames": 43,
+   "atlas": "placeholder",
+   "boss_phases": null,
+   "color": "#5A3A2F",
+   "size": {
+    "w": 24,
+    "h": 32
+   }
+  },
+  {
+   "id": "en_jp_sniper",
+   "name": "日军狙击手",
+   "tier": "ranged",
+   "hp_base": 60,
+   "atk_base": 16,
+   "def_base": 2,
+   "spd": 0.5,
+   "ai_params": {
+    "detect_radius": 240,
+    "attack_range": 260,
+    "attack_windup_ms": 1100,
+    "attack_cooldown_ms": 1600,
+    "behavior": "sniper",
+    "snipe_mult": 2.2
+   },
+   "frames": 43,
+   "atlas": "placeholder",
+   "boss_phases": null,
+   "color": "#4A4A2F",
+   "size": {
+    "w": 24,
+    "h": 32
+   }
+  },
+  {
+   "id": "en_qing_banner",
+   "name": "清军旗手",
+   "tier": "mob",
+   "hp_base": 55,
+   "atk_base": 4,
+   "def_base": 3,
+   "spd": 0.55,
+   "ai_params": {
+    "detect_radius": 120,
+    "attack_range": 26,
+    "attack_windup_ms": 400,
+    "attack_cooldown_ms": 400,
+    "behavior": "banner",
+    "aura": {
+     "radius": 150,
+     "atk_pct": 20,
+     "def_pct": 25
+    }
+   },
+   "frames": 43,
+   "atlas": "placeholder",
+   "boss_phases": null,
+   "color": "#8C1C1C",
+   "size": {
+    "w": 24,
+    "h": 32
+   }
+  },
+  {
+   "id": "en_bandit_bomber",
+   "name": "匪寨火药手",
+   "tier": "standard",
+   "hp_base": 50,
+   "atk_base": 9,
+   "def_base": 2,
+   "spd": 0.9,
+   "ai_params": {
+    "detect_radius": 160,
+    "attack_range": 30,
+    "attack_windup_ms": 900,
+    "attack_cooldown_ms": 600,
+    "behavior": "bomber",
+    "fuse_ms": 950,
+    "explode_radius": 44
+   },
+   "frames": 43,
+   "atlas": "placeholder",
+   "boss_phases": null,
+   "color": "#6B4A2F",
+   "size": {
+    "w": 24,
+    "h": 32
    }
   }
  ]

@@ -31,7 +31,7 @@ import {
   waveScaleOf,
   type Rng,
 } from '../core/balance';
-import { bus, EV, emitHud, emitObjective, emitSceneLabel, emitToast, getControlsVisible, getHudVisible, getWeaponBagVisible, setCannonVisible, setControlsVisible, setHudVisible, setInputEnabled, setWeaponBagVisible } from '../core/EventBus';
+import { bus, EV, emitBark, emitHud, emitObjective, emitSceneLabel, emitToast, getControlsVisible, getHudVisible, getWeaponBagVisible, setCannonVisible, setControlsVisible, setHudVisible, setInputEnabled, setWeaponBagVisible } from '../core/EventBus';
 import {
   SWAP_REJECT_TEXT,
   canOpenWeaponBag,
@@ -168,6 +168,7 @@ import type {
   ActDef,
   BalanceConfig,
   BannerDef,
+  BattleModifier,
   DialogueAction,
   DungeonDef,
   EnemyDef,
@@ -252,9 +253,17 @@ const SALVO = {
   damageMult: 1.15,
 } as const;
 
+/**
+ * 读节点的战斗模板；没写 / 写错都回落 `waves`，老数据零影响。
+ * 判据只看 `params.template`，不看节点 id —— 换关卡名不用改代码。
+ */
+function readTemplate(raw: unknown): 'waves' | 'defend' | 'breakout' | 'assassinate' {
+  return raw === 'defend' || raw === 'breakout' || raw === 'assassinate' ? raw : 'waves';
+}
+
 interface Projectile {
-  /** 我方弹体是三层矩形合成的 Container，敌弹仍是单个 Rectangle；两者都只需 x/y/destroy */
-  obj: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Container;
+  /** 我方弹体是三层矩形合成的 Container，敌弹是单个 Rectangle / 圆形 Arc；都只需 x/y/destroy */
+  obj: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Container | Phaser.GameObjects.Arc;
   vx: number;
   vy: number;
   damage: number;
@@ -264,6 +273,10 @@ interface Projectile {
   crit: boolean;
   /** v1.8 剑气：伤害不走「当前武器倍率」重算，直接按挥砍时算好的固定值结算 */
   dmgOverride?: number;
+  /** 守点模式：这一发敌弹瞄的是阵地而不是玩家 */
+  toPoint?: boolean;
+  /** 敌弹是谁打的：弹反时原路奉还要知道还给谁 */
+  owner?: Enemy;
 }
 
 interface FloorItem {
@@ -350,6 +363,44 @@ export class LevelScene extends Phaser.Scene {
   private waveIndex = -1;
   private wavePending = false;
   private bossSpawned = false;
+
+  /* ---------- 关卡模板（v4.0） ---------- */
+
+  /**
+   * 本关的战斗模板。
+   *
+   * 整改前 11 场战斗全是「右侧刷 3~4 波 → 打 Boss」，打到第三幕就等于见完了全部关卡。
+   * 现在按节点 `params.template` 分成四种：
+   *   - `waves`      刷波次 + Boss（保留给大场面收尾战）
+   *   - `defend`     守点：有一个要保护的目标，敌人会绕过你去打它
+   *   - `breakout`   突围：限时从起点冲到终点，敌人从两侧不断合围，不必清场
+   *   - `assassinate` 斩首：没有波次，开场就是 Boss，援军按节奏无限补
+   * 没写就是 `waves`（老数据零影响）。
+   */
+  private template: 'waves' | 'defend' | 'breakout' | 'assassinate' = 'waves';
+  /** 守点目标：血量、位置与显示对象 */
+  private defendPoint: {
+    x: number;
+    y: number;
+    hp: number;
+    maxHp: number;
+    name: string;
+    body: Phaser.GameObjects.Rectangle;
+    barBg: Phaser.GameObjects.Rectangle;
+    barFill: Phaser.GameObjects.Rectangle;
+    label: Phaser.GameObjects.Text;
+  } | null = null;
+  /** 突围：终点 x、剩余时间、下一次补兵的时钟 */
+  private breakoutGoalX = 0;
+  private breakoutLeftMs = 0;
+  private breakoutTrickleAt = 0;
+  /** 突围已补了多少批（两侧轮换用） */
+  private breakoutSpawned = 0;
+  private breakoutMarker: Phaser.GameObjects.Rectangle | null = null;
+  /** 斩首：下一次补援军的时钟 */
+  private reinforceAt = 0;
+  /** 上一次抉择留给这一场战斗的修正（打完即失效） */
+  private battleMod: BattleModifier | null = null;
   /**
    * 本关的波次强化状态，按**武器实例**隔离（`core/waveUpgrade.ts` 的 `UpgradeBook`）。
    * **只在本关内有效**：`create()` 里 clear()，不写存档 —— 一旦落盘就要处理
@@ -2591,6 +2642,7 @@ export class LevelScene extends Phaser.Scene {
     this.clearProjectiles();
     this.clearFloorItems();
     this.clearAllies();
+    this.clearTemplateState();
     this.manageUI?.destroy();
     this.manageUI = null;
     this.manage = null;
@@ -2627,6 +2679,12 @@ export class LevelScene extends Phaser.Scene {
     // 正常流程里玩家是从上一关走进来的，player 还在；但直接起在无图节点时
     // （探针跳节点、以后做「从章节菜单选关」）会拿到 null，旧版在这里直接崩。
     if (this.player) {
+      // 抉择留下的我方修正只在这一场战斗里生效
+      const mod = this.mode === 'combat' ? this.save.choice_effects?.pending : undefined;
+      if (mod) {
+        if (mod.player_atk_pct) stats.atk = Math.max(1, Math.round(stats.atk * (1 + mod.player_atk_pct / 100)));
+        if (mod.player_def_pct) stats.def = Math.max(0, Math.round(stats.def * (1 + mod.player_def_pct / 100)));
+      }
       this.player.resetForNode(stats);
       this.applyEquippedWeapon();
       // 重试必须回到关卡出生点：以前只把 alive 翻回 true，玩家还站在倒下的位置，
@@ -2703,11 +2761,8 @@ export class LevelScene extends Phaser.Scene {
         // 卡片关掉后才真正开打（见 setupCombat 里的说明）。
         // 有开场对白的，要等对白读完再上第一波——否则敌人会在对话条后面推进来。
         const startWaves = () => {
-          if (this.mode !== 'combat' || this.dungeon) return;
-          this.time.delayedCall(500, () => {
-            // 提示统一在 `spawnWave()` 里发（清波后弹强化卡会把它盖掉，见那里的注释）
-            this.spawnWave(0);
-          });
+          // 模板分派统一在 `beginCombat()`：斩首不开波次、突围走限时合围
+          this.beginCombat();
         };
         const afterCards = () => {
           if (dref && this.mode !== 'cutscene') {
@@ -4024,12 +4079,112 @@ export class LevelScene extends Phaser.Scene {
     // v3.0 起节点可以用 `params.objective` 覆盖：太平天国一幕里三场仗的目标完全不同
     // （站住金田村 / 逼东王退兵 / 守住城墙），按幕给一句话必然有两场是错的。
     emitObjective(String(this.node?.params.objective ?? eraSkinOf(this.act?.id).objective));
+    this.battleMod = this.consumeBattleModifier();
+    const note = this.battleMod?.note;
+    if (note) this.time.delayedCall(600, () => emitToast(note, 2600));
     this.waveIndex = 0;
     this.wavePending = true;
+    this.clearTemplateState();
+    this.template = readTemplate(this.node?.params.template);
+    if (this.template === 'defend') this.setupDefendPoint();
+    if (this.template === 'breakout') this.setupBreakout();
     // 有开场情境卡时，第一波要等玩家点掉卡片再上——否则「第 1 波敌军来袭」
     // 会在卡片后面招摇地飘过去（第一版截图就是这样）。
     if (this.node?.banner) return;
-    this.time.delayedCall(1200, () => this.spawnWave(0));
+    this.time.delayedCall(1200, () => this.beginCombat());
+  }
+
+  /** 换节点 / 重开时把上一场的模板状态清干净（显示对象要跟着销毁） */
+  private clearTemplateState(): void {
+    this.defendPoint?.body.destroy();
+    this.defendPoint?.barBg.destroy();
+    this.defendPoint?.barFill.destroy();
+    this.defendPoint?.label.destroy();
+    this.defendPoint = null;
+    this.breakoutMarker?.destroy();
+    this.breakoutMarker = null;
+    this.breakoutLeftMs = 0;
+    this.breakoutTrickleAt = 0;
+    this.breakoutSpawned = 0;
+    this.reinforceAt = 0;
+  }
+
+  /**
+   * 真正开打：按模板分派。
+   *
+   * 开场卡关掉之后、对白读完之后的两个入口都走这里（见 `startNodeInner` 的 `startWaves`），
+   * 避免「模板逻辑只在其中一条路径上生效」。
+   */
+  private beginCombat(): void {
+    if (this.mode !== 'combat' || this.dungeon) return;
+    if (this.template === 'assassinate') {
+      emitToast('目标就在眼前 —— 斩首', 1800);
+      this.time.delayedCall(700, () => this.spawnBoss());
+      return;
+    }
+    if (this.template === 'breakout') {
+      emitToast('限时突围！冲到右侧出口', 2200);
+      this.breakoutTrickleAt = this.time.now + 600;
+      return;
+    }
+    this.time.delayedCall(500, () => this.spawnWave(0));
+  }
+
+  /** 守点：立一个要保护的目标（缺省摆在玩家出生点 = 炮台 / 城门） */
+  private setupDefendPoint(): void {
+    const p = (this.node?.params.defend ?? {}) as { name?: string; hp?: number; x?: number; y?: number };
+    const spawn = this.map?.def.spawn;
+    const x = p.x !== undefined ? (p.x + 0.5) * TILE : ((spawn?.x ?? 4) + 0.5) * TILE;
+    const y = p.y !== undefined ? (p.y + 0.5) * TILE : ((spawn?.y ?? 8) + 0.5) * TILE;
+    const maxHp = p.hp ?? 320;
+    const name = p.name ?? '阵地';
+    const body = this.add
+      .rectangle(x, y, 26, 18, PALETTE.star, 0.35)
+      .setStrokeStyle(2, PALETTE.star, 0.95)
+      .setDepth(12);
+    const barBg = this.add.rectangle(x, y - 20, 44, 5, PALETTE.ink, 0.85).setDepth(97);
+    const barFill = this.add
+      .rectangle(x - 22, y - 20, 44, 5, PALETTE.star)
+      .setOrigin(0, 0.5)
+      .setDepth(98);
+    const label = this.add
+      .text(x, y - 30, `${name} ${maxHp}`, {
+        fontFamily: FONT_UI,
+        fontSize: '9px',
+        color: '#F0C419',
+      })
+      .setOrigin(0.5)
+      .setDepth(99);
+    this.defendPoint = { x, y, hp: maxHp, maxHp, name, body, barBg, barFill, label };
+    emitObjective(`守住${name}（${maxHp}）`);
+  }
+
+  /** 守点目标挨打 */
+  private damageDefendPoint(raw: number): void {
+    const d = this.defendPoint;
+    if (!d || d.hp <= 0 || this.nodeBusy) return;
+    d.hp = Math.max(0, d.hp - Math.round(raw));
+    d.barFill.width = Math.max(0, Math.round(44 * (d.hp / d.maxHp)));
+    d.label.setText(`${d.name} ${d.hp}`);
+    d.body.setFillStyle(PALETTE.redBright, 0.6);
+    this.time.delayedCall(120, () => d.body.setFillStyle(PALETTE.star, 0.35));
+    if (d.hp <= 0) {
+      this.nodeBusy = true;
+      emitToast(`${d.name}失守！`, 2000);
+      this.time.delayedCall(900, () => this.showStoryFail());
+    }
+  }
+
+  /** 突围：终点线 + 倒计时 */
+  private setupBreakout(): void {
+    const p = (this.node?.params.breakout ?? {}) as { goal_x?: number; time_ms?: number };
+    const w = this.map?.pixelWidth ?? VIEW_W;
+    this.breakoutGoalX = p.goal_x !== undefined ? (p.goal_x + 0.5) * TILE : w - TILE * 3;
+    this.breakoutLeftMs = p.time_ms ?? 75000;
+    this.breakoutMarker = this.add
+      .rectangle(this.breakoutGoalX, (this.map?.pixelHeight ?? VIEW_H) / 2, 4, VIEW_H, PALETTE.star, 0.35)
+      .setDepth(11);
+    emitObjective('冲到右侧出口');
   }
 
   private waveList(): { enemy: string; count: number; spawn: string }[][] {
@@ -4063,7 +4218,10 @@ export class LevelScene extends Phaser.Scene {
     for (const group of wave) {
       const def = this.findEnemy(group.enemy);
       if (!def) continue;
-      const total = pressure ? pressureCount(group.count, pressure) : group.count;
+      let total = pressure ? pressureCount(group.count, pressure) : group.count;
+      if (this.battleMod?.enemy_count_mult) {
+        total = Math.max(1, Math.round(total * this.battleMod.enemy_count_mult));
+      }
       for (let i = 0; i < total; i++) {
         const at = delay;
         // 把本波序号显式传下去，不靠 `this.waveIndex` 的时序：spawnWave 是延迟回调，
@@ -4144,6 +4302,10 @@ export class LevelScene extends Phaser.Scene {
     const pressure = this.pressureOn() ? pressureOf(this.cfg) : null;
     const base = enemyStats(def, this.enemyLevel, this.cfg, this.waveStrengthStep(waveIdx));
     const stats = pressure ? applyPressure(base, pressure) : base;
+    // 抉择留下的「这一仗更难」：只改这一场的敌人血量
+    if (this.battleMod?.enemy_hp_mult) {
+      stats.hp = Math.round(stats.hp * this.battleMod.enemy_hp_mult);
+    }
     const spawnDef = pressure ? pressureDef(def, pressure) : def;
     const pts = this.spawnPoints(side);
     const p =
@@ -4242,8 +4404,16 @@ export class LevelScene extends Phaser.Scene {
       // v2.6 双舰交锋：只给主舰挂阶段播报。index 是 0-based 阶段号，phaseIndex 初始
       // 就是 0（第一帧不触发），所以「交锋①」在出场时主动播一次，跌到 70/35% 时
       // 实体切阶段再回调播 ②/③——逐步推进紧张局势，不去改 Enemy 的阶段逻辑。
-      if (duel && slot === 0) e.onPhaseChange = (_e, index) => this.announceDuelPhase(duel, index);
+      // v4.0：所有 Boss 的转阶段台词都走这条回调（`barks.phase`），海战只是多播一条交锋播报。
+      e.onPhaseChange = (en, index) => {
+        if (duel && slot === 0) this.announceDuelPhase(duel, index);
+        const line = en.bark('phase');
+        if (line) emitBark(en.def.name, line, 3000);
+      };
       this.enemies.push(e);
+      // 登场台词：延后 900ms，别和「Boss 出现」的 toast 抢同一帧
+      const enter = e.bark('enter');
+      if (enter) this.time.delayedCall(900, () => emitBark(enemyDef.name, enter, 3200));
     };
 
     place(def, 0);
@@ -4623,7 +4793,15 @@ export class LevelScene extends Phaser.Scene {
     emitObjective('抉择');
     const params = this.node.params as {
       prompt?: string;
-      options?: { label: string; outcome: string }[];
+      options?: {
+        label: string;
+        outcome: string;
+        effects?: {
+          knowledge?: string;
+          toast?: string;
+          next_battle?: BattleModifier;
+        };
+      }[];
       must_pick?: number;
     };
     const options = params.options ?? [];
@@ -4698,7 +4876,9 @@ export class LevelScene extends Phaser.Scene {
 
     const tryFinish = (index: number) => {
       const opt = options[index];
-      resultText.setText(opt.outcome);
+      // 后果先兑现再显示：玩家看到的那行字就是已经发生的事
+      const effectLine = this.applyChoiceEffects(index, opt.effects);
+      resultText.setText(effectLine ? `${opt.outcome}\n${effectLine}` : opt.outcome);
       if (index === mustPick) {
         this.time.delayedCall(1500, () => {
           overlay.destroy();
@@ -4723,6 +4903,64 @@ export class LevelScene extends Phaser.Scene {
       b.rect.on('pointerdown', onClick);
       b.label.setInteractive({ useHandCursor: true }).on('pointerdown', onClick);
     });
+  }
+
+  /**
+   * 兑现一个选项的后果（v4.0）。返回一句给玩家看的「代价」文案。
+   *
+   * 历史结局是注定的，但**代价可以不同**：选了「拒签再战」，下一场战斗的敌人就更多；
+   * 选了「签字」，下一场战斗我方士气更低。结局不变，账记在不同的人头上。
+   */
+  private applyChoiceEffects(
+    index: number,
+    effects?: { knowledge?: string; toast?: string; next_battle?: BattleModifier },
+  ): string {
+    const nodeId = this.node?.id ?? '';
+    const made = (this.save.choice_effects ??= {}).made ??= {};
+    const already = made[nodeId] === index;
+    made[nodeId] = index;
+    const parts: string[] = [];
+    if (effects?.knowledge && !already) {
+      this.grantKnowledge(effects.knowledge);
+      parts.push('获得知识点');
+    }
+    if (effects?.next_battle) {
+      // 同一节点的重复选择以最后一次为准，不叠加
+      this.save.choice_effects!.pending = { ...effects.next_battle };
+      const m = effects.next_battle;
+      if (m.enemy_count_mult && m.enemy_count_mult > 1) {
+        parts.push(`下一战：敌军多 ${Math.round((m.enemy_count_mult - 1) * 100)}%`);
+      }
+      if (m.enemy_hp_mult && m.enemy_hp_mult > 1) {
+        parts.push(`下一战：敌军更耐打 +${Math.round((m.enemy_hp_mult - 1) * 100)}%`);
+      }
+      if (m.player_atk_pct && m.player_atk_pct < 0) {
+        parts.push(`下一战：我方攻击 ${m.player_atk_pct}%`);
+      }
+      if (m.player_atk_pct && m.player_atk_pct > 0) {
+        parts.push(`下一战：我方攻击 +${m.player_atk_pct}%`);
+      }
+      if (m.player_def_pct && m.player_def_pct < 0) {
+        parts.push(`下一战：我方防御 ${m.player_def_pct}%`);
+      }
+    }
+    if (effects?.toast) emitToast(effects.toast, 2400);
+    persist();
+    return parts.join('　');
+  }
+
+  /**
+   * 开战时兑现上一次抉择留下的战斗修正，兑现完立刻清空（只影响一场）。
+   *
+   * 数值只在这一场里生效，不写存档里的角色属性 —— 抉择的代价是「这一仗更难」，
+   * 不是永久削弱角色。
+   */
+  private consumeBattleModifier(): BattleModifier | null {
+    const m = this.save.choice_effects?.pending;
+    if (!m) return null;
+    this.save.choice_effects!.pending = undefined;
+    persist();
+    return m;
   }
 
   /* ==================== 对话 ==================== */
@@ -5259,7 +5497,14 @@ export class LevelScene extends Phaser.Scene {
       this.cfg,
       rng,
     );
-    const died = e.takeDamage(res.damage, res.crit, this.cfg);
+    const executing = kind === 'melee' && e.takeExecute();
+    const died = e.takeDamage(
+      executing ? res.damage * 1.6 : res.damage,
+      res.crit,
+      this.cfg,
+      this.player,
+    );
+    if (executing) this.executeFx(e);
     // 命中反馈全部按对手档位走（core/combatPresence.ts）：打杂鱼是「一小闪」，
     // 砍精英/Boss 是顿帧 + 震屏 + 大片火花 + 低频命中音。玩家不用读任何文字，
     // 手上就能分出「这个砍得动」和「这个砍不动」。
@@ -5307,9 +5552,44 @@ export class LevelScene extends Phaser.Scene {
     if (died) this.onEnemyDeath(e);
   }
 
+  /**
+   * 弹反成功（v4.0）。
+   *
+   * 挡住的这一下不扣血，并且让出手的那个人**露出破绽**：
+   *   - 普通兵 / 精英：硬直 1.4 秒 + 弱点期 2.5 秒（伤害 ×2.5）；
+   *   - Boss：正在放的招式被打断，直接进 4 秒弱点期。
+   * 这就是「读招 → 挡住 → 反打」的完整循环，也是弹反存在的全部理由。
+   */
+  private parrySuccess(from: Enemy): void {
+    this.player.rewardParry();
+    spawnHitSpark(this, this.player.x, this.player.y - 10, PALETTE.paper, 12, 1.6, 380);
+    this.cameras.main.shake(140, 0.006);
+    audio.swing('heavy');
+    if (from.def.tier === 'boss') {
+      from.haltActions();
+      from.setWeakpoint(4000);
+      emitToast('弹反！它露出破绽了', 1500);
+    } else {
+      from.stun(1400);
+      from.setWeakpoint(2500);
+      emitToast('弹反！', 900);
+    }
+  }
+
+  /** 处决：破绽窗口里的第一下近战（每个弱点期一次） */
+  private executeFx(e: Enemy): void {
+    this.cameras.main.shake(260, 0.012);
+    this.hitStopMs = Math.max(this.hitStopMs, 140);
+    spawnHitSpark(this, e.x, e.y - 12, PALETTE.star, 16, 2, 520);
+    this.floatPlayerText('处决！', '#F0C419', '14px');
+  }
+
   private onEnemyDeath(e: Enemy): void {
     this.grantKillExp(e);
     this.rollDrop(e);
+    // Boss 倒下前留一句话：战斗的收尾也是叙事
+    const last = e.bark('death');
+    if (last) emitBark(e.def.name, last, 3200);
     // 死亡只保留倒地动画与碎片（scheduleCorpseCleanup），不再叠逐帧烟散 / 爆裂。
     // 指挥官被打死 → 周围友军的加成立刻消失（先打指挥官有回报）
     this.applyAuras();
@@ -5343,15 +5623,19 @@ export class LevelScene extends Phaser.Scene {
     const providers = this.enemies.filter((e) => e.alive && e.def.ai_params?.aura);
     for (const e of this.enemies) {
       let mult = 1;
+      let guard = 1;
       for (const p of providers) {
         if (p === e) continue;
         const aura = p.def.ai_params?.aura;
         if (!aura) continue;
         if (Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) <= aura.radius) {
           mult *= 1 + aura.atk_pct / 100;
+          // 旗手额外给周围友军减伤：让它活着的时候更难打，先杀它的回报更高
+          if (aura.def_pct) guard *= 1 - aura.def_pct / 100;
         }
       }
       e.auraMult = mult;
+      e.guardMult = guard;
     }
   }
 
@@ -5767,8 +6051,8 @@ export class LevelScene extends Phaser.Scene {
     });
   }
 
-  /** 舷炮齐射：朝向玩家的扇形弹幕 */
-  private bossVolley(e: Enemy, count: number, spreadDeg: number): void {
+  /** 扇形弹幕：朝向玩家的 count 发，扇面 spreadDeg 度 */
+  private bossVolley(e: Enemy, count: number, spreadDeg: number, dmgMult = 1): void {
     const base = Math.atan2(this.player.y - e.y, this.player.x - e.x);
     const spread = Phaser.Math.DegToRad(spreadDeg);
     for (let i = 0; i < count; i++) {
@@ -5780,14 +6064,202 @@ export class LevelScene extends Phaser.Scene {
         obj: shell,
         vx: Math.cos(ang) * speed,
         vy: Math.sin(ang) * speed,
-        damage: e.atk * e.auraMult,
+        damage: e.atk * e.auraMult * dmgMult,
         fromPlayer: false,
         pierce: 0,
         life: 2.4,
         crit: false,
+        owner: e,
       });
     }
     this.cameras.main.shake(120, 0.004);
+  }
+
+  /**
+   * 排枪：一条直线上的快速连发（v4.0）。
+   *
+   * 与扇形弹幕的区别在**节奏**：排枪是「瞄准你 → 连着三下」，躲的走位是横向，
+   * 而扇形是「一次铺开一片」，躲的走位是找缝。两种招读起来完全不一样。
+   * 每一发都在出手那一刻重新瞄准，所以站着不动必中、横向移动必空。
+   */
+  private bossLine(e: Enemy, count: number, dmgMult = 1): void {
+    for (let i = 0; i < count; i++) {
+      this.time.delayedCall(i * 150, () => {
+        if (!e.alive || !this.player?.alive) return;
+        const base = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+        const speed = 260;
+        const shell = this.add
+          .rectangle(e.x, e.y, 7, 3, PALETTE.star)
+          .setRotation(base)
+          .setDepth(DEPTH.projectile);
+        this.projectiles.push({
+          obj: shell,
+          vx: Math.cos(base) * speed,
+          vy: Math.sin(base) * speed,
+          damage: e.atk * e.auraMult * dmgMult,
+          fromPlayer: false,
+          pierce: 0,
+          life: 1.8,
+          crit: false,
+          owner: e,
+        });
+        audio.swing('light');
+      });
+    }
+  }
+
+  /**
+   * 开花弹：全向环形弹幕（v4.0）。
+   *
+   * 没有安全角度，唯一的解法是**钻缝**或**贴脸**（离得越近，环上的空隙越大）。
+   * 发数由数据给；发数越多缝越小。
+   */
+  private bossRing(e: Enemy, count: number, dmgMult = 1): void {
+    const n = Math.max(4, count);
+    const speed = 140;
+    // 起点随机转一点：每次的缝不在同一个位置，不能靠背板躲
+    const off = (this.spawnedTotal + this.time.now) % 360;
+    for (let i = 0; i < n; i++) {
+      const ang = Phaser.Math.DegToRad(off + (360 / n) * i);
+      const shell = this.add.circle(e.x, e.y, 4, PALETTE.redBright).setDepth(DEPTH.projectile);
+      this.projectiles.push({
+        obj: shell,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        damage: e.atk * e.auraMult * dmgMult,
+        fromPlayer: false,
+        pierce: 0,
+        life: 2.6,
+        crit: false,
+        owner: e,
+      });
+    }
+    this.cameras.main.shake(140, 0.005);
+  }
+
+  /**
+   * 炮火覆盖：地面红圈预警 → 延时落弹（v4.0）。
+   *
+   * 与军舰的 `bossSalvo` 共用同一套落弹实现（`spawnSalvoShell` / `salvoImpact`），
+   * 只是不锁「军舰专属」的全局节流，也不带预判弹 —— 人物 Boss 用这一招时，
+   * 圈就是纯粹的「别站在这」。
+   */
+  private bossRain(e: Enemy, count: number, spreadDeg: number, dmgMult = 1): void {
+    if (!this.player?.alive) return;
+    const maxR = (this.map?.pixelWidth ?? VIEW_W) - 16;
+    const maxB = (this.map?.pixelHeight ?? VIEW_H) - 16;
+    const px = this.player.x;
+    const py = this.player.y;
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0.5 : i / (count - 1);
+      const off = (t - 0.5) * Phaser.Math.DegToRad(spreadDeg) * 2;
+      const dist = i === 0 ? 0 : SALVO.radiusPx * 1.3;
+      const ang = Math.atan2(py - e.y, px - e.x) + off;
+      const tx = Phaser.Math.Clamp(px + Math.cos(ang) * dist, 16, maxR);
+      const ty = Phaser.Math.Clamp(py + Math.sin(ang) * dist, 16, maxB);
+      this.spawnSalvoShell(e, tx, ty, dmgMult);
+    }
+  }
+
+  /** 狂暴：自身提速提伤（数值在 Enemy 里），这里只做表现 */
+  private bossEnrage(e: Enemy): void {
+    emitToast(`${e.def.name} 狂暴！招式更快更狠`, 1600);
+    e.rig.hitFlash(260);
+    this.cameras.main.shake(260, 0.008);
+    const ring = this.add
+      .circle(e.x, e.y, 20, PALETTE.redBright, 0.35)
+      .setStrokeStyle(2, PALETTE.redBright)
+      .setDepth(DEPTH.fx);
+    this.tweens.add({
+      targets: ring,
+      scale: 3.2,
+      alpha: 0,
+      duration: 520,
+      onComplete: () => ring.destroy(),
+    });
+  }
+
+  /**
+   * 冷枪：前摇开始时画一条红线（v4.0）。
+   *
+   * 红线从枪口指向**起手那一刻锁定的点**，子弹沿这条线飞。玩家看到线再横向走一步就躲掉；
+   * 没有这条线的话，超长前摇在画面上就是「敌人闪了几下然后我掉血」。
+   */
+  private snipeAimLine(e: Enemy, tx: number, ty: number): void {
+    const dx = tx - e.x;
+    const dy = ty - e.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const far = 360;
+    const line = this.add
+      .rectangle(e.x + (dx / len) * (far / 2), e.y + (dy / len) * (far / 2), far, 1, PALETTE.redBright, 0.85)
+      .setRotation(Math.atan2(dy, dx))
+      .setDepth(DEPTH.fx - 1);
+    this.tweens.add({
+      targets: line,
+      alpha: { from: 0.35, to: 0.95 },
+      duration: 180,
+      yoyo: true,
+      repeat: 2,
+      onComplete: () => line.destroy(),
+    });
+  }
+
+  /** 冷枪：子弹沿锁定的方向高速飞出 */
+  private bossSnipe(e: Enemy, tx: number, ty: number, dmgMult = 1): void {
+    const dx = tx - e.x;
+    const dy = ty - e.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const speed = 520;
+    const shell = this.add
+      .rectangle(e.x, e.y, 10, 3, PALETTE.paper)
+      .setRotation(Math.atan2(dy, dx))
+      .setDepth(DEPTH.projectile);
+    this.projectiles.push({
+      obj: shell,
+      vx: (dx / len) * speed,
+      vy: (dy / len) * speed,
+      damage: e.atk * e.auraMult * dmgMult,
+      fromPlayer: false,
+      pierce: 0,
+      life: 1.2,
+      crit: false,
+      owner: e,
+    });
+    audio.swing('heavy');
+    this.cameras.main.shake(90, 0.004);
+  }
+
+  /** 爆破手自爆：范围伤害 + 火光，炸不到就白炸 */
+  private enemyExplode(e: Enemy, radius: number, damage: number): void {
+    this.playCannonBlastFx(e.x, e.y, false);
+    const ring = this.add
+      .circle(e.x, e.y, radius, PALETTE.star, 0.5)
+      .setStrokeStyle(2, PALETTE.star)
+      .setDepth(DEPTH.fx)
+      .setScale(0.2);
+    this.tweens.add({
+      targets: ring,
+      scale: 1,
+      alpha: 0,
+      duration: 320,
+      onComplete: () => ring.destroy(),
+    });
+    this.cameras.main.shake(200, 0.009);
+    if (!this.player?.alive) return;
+    if (Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) > radius) return;
+    if (this.player.isParrying) {
+      this.player.rewardParry();
+      emitToast('挡下了爆炸！', 900);
+      return;
+    }
+    const d = this.player.takeDamage(incoming(damage));
+    if (d > 0) emitToast('被炸到了！看到闪烁就该拉开', 1400);
+  }
+
+  /** 盾兵碎盾：一圈碎屑 + 硬直提示 */
+  private enemyShieldBreak(e: Enemy): void {
+    spawnHitSpark(this, e.x, e.y - 10, PALETTE.paper, 10, 1.6, 420);
+    emitToast('破盾！趁它硬直', 1200);
   }
 
   /**
@@ -5802,7 +6274,7 @@ export class LevelScene extends Phaser.Scene {
    * `count` 发炮弹会留 1~2 发「预判」打在玩家前方（朝它跑的方向偏一点），
    * 一路直着跑会被预判弹咬到，得侧向绕——这是这招唯一的技术含量。
    */
-  private bossSalvo(e: Enemy, count: number, spreadDeg: number): void {
+  private bossSalvo(e: Enemy, count: number, spreadDeg: number, dmgMult = 1): void {
     if (!this.player.alive || this.salvoActive) return;
     this.salvoActive = true;
     const p = SALVO;
@@ -5821,7 +6293,7 @@ export class LevelScene extends Phaser.Scene {
       const ang = Math.atan2(py - e.y, px - e.x) + off;
       const tx = Phaser.Math.Clamp(px + Math.cos(ang) * dist, 16, maxR);
       const ty = Phaser.Math.Clamp(py + Math.sin(ang) * dist, 16, maxB);
-      this.spawnSalvoShell(e, tx, ty);
+      this.spawnSalvoShell(e, tx, ty, dmgMult);
     }
     e.rig.hitFlash(90);
     this.cameras.main.shake(120, 0.003);
@@ -5831,7 +6303,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** 单发预警炮：落地一个圈 → 闪白 → 炮弹落下 → 炸开 */
-  private spawnSalvoShell(e: Enemy, tx: number, ty: number): void {
+  private spawnSalvoShell(e: Enemy, tx: number, ty: number, dmgMult = 1): void {
     const p = SALVO;
     const ring = this.add
       .circle(tx, ty, p.radiusPx, PALETTE.redDark, 0.18)
@@ -5870,14 +6342,14 @@ export class LevelScene extends Phaser.Scene {
         onComplete: () => {
           shell.destroy();
           ring.destroy();
-          this.salvoImpact(e, tx, ty);
+          this.salvoImpact(e, tx, ty, dmgMult);
         },
       });
     });
   }
 
   /** 炮弹落地：范围伤害 + 火光（这才是「只给军舰」的那套大特效） */
-  private salvoImpact(e: Enemy, tx: number, ty: number): void {
+  private salvoImpact(e: Enemy, tx: number, ty: number, dmgMult = 1): void {
     const p = SALVO;
     this.playCannonBlastFx(tx, ty, false);
     // 冲击环用 scale 放大（Arc 不能 tween radius，见 `spawnSalvoShell` 的注释）
@@ -5909,8 +6381,13 @@ export class LevelScene extends Phaser.Scene {
     this.cameras.main.shake(220, 0.008);
     if (!this.player.alive) return;
     const d = Phaser.Math.Distance.Between(tx, ty, this.player.x, this.player.y);
+    if (d <= p.radiusPx && this.player.isParrying) {
+      this.player.rewardParry();
+      emitToast('挡下了炮火！', 900);
+      return;
+    }
     if (d <= p.radiusPx) {
-      const dmg = this.player.takeDamage(incoming(e.atk * p.damageMult));
+      const dmg = this.player.takeDamage(incoming(e.atk * p.damageMult * dmgMult));
       if (dmg > 0) {
         this.cameras.main.shake(240, 0.012);
         emitToast(
@@ -5970,6 +6447,12 @@ export class LevelScene extends Phaser.Scene {
           Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 30
         ) {
           hit = true;
+          if (this.player.isParrying) {
+            // 弹反冲撞：它自己撞在盾上，弱点期比平时更长
+            this.parrySuccess(e);
+            e.setWeakpoint(8000);
+            return;
+          }
           const d = this.player.takeDamage(incoming(e.atk));
           if (d > 0) this.cameras.main.shake(180, 0.009);
         }
@@ -6142,7 +6625,7 @@ export class LevelScene extends Phaser.Scene {
 
   /* ==================== 弹道 ==================== */
 
-  private spawnEnemyProjectile(e: Enemy, tx: number, ty: number): void {
+  private spawnEnemyProjectile(e: Enemy, tx: number, ty: number, toPoint = false): void {
     const dx = tx - e.x;
     const dy = ty - e.y;
     const len = Math.hypot(dx, dy) || 1;
@@ -6166,6 +6649,8 @@ export class LevelScene extends Phaser.Scene {
         pierce: 0,
         life: 2.2,
         crit: false,
+        toPoint,
+        owner: e,
       });
     }
   }
@@ -6203,7 +6688,7 @@ export class LevelScene extends Phaser.Scene {
               rng,
             );
             // 剑气自带固定伤害（老游戏是武器伤害的 0.85 倍），其余投射物仍按当前武器倍率算
-            const died = e.takeDamage(p.dmgOverride ?? res.damage, res.crit, this.cfg);
+            const died = e.takeDamage(p.dmgOverride ?? res.damage, res.crit, this.cfg, this.player);
             // 远程命中原来只有几粒 2px 火花、而且不走 damageEnemy()，所以没有声音也没有
             // 任何镜头反馈 —— 这就是甲方说的「打中了但像没打中」。现在补：分档命中音、
             // 更亮更大的火花、一圈扩散白环，以及一次合并过的微震。仍**不加顿帧**：
@@ -6234,6 +6719,36 @@ export class LevelScene extends Phaser.Scene {
               break;
             }
           }
+        }
+      } else if (this.player.alive && this.player.isParrying && !p.toPoint &&
+        Phaser.Math.Distance.Between(p.obj.x, p.obj.y, this.player.x, this.player.y) < 18) {
+        // 弹反敌弹：原路奉还
+        const back = p.owner && p.owner.alive ? p.owner : null;
+        if (back) {
+          const dx = back.x - p.obj.x;
+          const dy = back.y - p.obj.y;
+          const len = Math.hypot(dx, dy) || 1;
+          p.vx = (dx / len) * 320;
+          p.vy = (dy / len) * 320;
+        } else {
+          p.vx = -p.vx;
+          p.vy = -p.vy;
+        }
+        p.fromPlayer = true;
+        p.life = 1.6;
+        if ('setFillStyle' in p.obj && typeof p.obj.setFillStyle === 'function') {
+          p.obj.setFillStyle(PALETTE.paper);
+        }
+        this.player.rewardParry();
+        spawnHitSpark(this, this.player.x, this.player.y - 10, PALETTE.paper, 10, 1.4, 320);
+        audio.swing('heavy');
+        emitToast('弹反！', 800);
+      } else if (p.toPoint && this.defendPoint && this.defendPoint.hp > 0) {
+        // 守点模式：远程兵打的是阵地，不是玩家
+        const dp = this.defendPoint;
+        if (Phaser.Math.Distance.Between(p.obj.x, p.obj.y, dp.x, dp.y) < 16) {
+          this.damageDefendPoint(p.damage);
+          toRemove.push(p);
         }
       } else if (this.player.alive) {
         if (Phaser.Math.Distance.Between(p.obj.x, p.obj.y, this.player.x, this.player.y) < 14) {
@@ -6655,6 +7170,81 @@ export class LevelScene extends Phaser.Scene {
     controls.endFrame();
   }
 
+  /**
+   * 突围：敌人从两侧不断合围，玩家冲到终点线即完成（不必清场）。
+   *
+   * 与「刷波次」的区别在**目标**：波次战是「杀光」，突围是「跑掉」。
+   * 追兵永远杀不完，所以玩家要做的决定是「绕过去还是清掉挡路的」——
+   * 这才是突围该有的压力。
+   */
+  private updateBreakout(delta: number): void {
+    if (this.nodeBusy || !this.player?.alive) return;
+    this.breakoutLeftMs = Math.max(0, this.breakoutLeftMs - delta);
+    const left = Math.ceil(this.breakoutLeftMs / 1000);
+    emitObjective(`冲到右侧出口　剩余 ${left} 秒`);
+    // 补兵：场上不超过 6 个，每 2.6 秒从两侧各补一个
+    const alive = this.enemies.filter((e) => e.alive).length;
+    if (alive < 6 && this.time.now >= this.breakoutTrickleAt) {
+      this.breakoutTrickleAt = this.time.now + 2600;
+      const ids = this.breakoutEnemyIds();
+      const def = this.findEnemy(ids[this.breakoutSpawned % ids.length]);
+      if (def) {
+        this.spawnEnemy(def, 'right');
+        const other = this.findEnemy(ids[(this.breakoutSpawned + 1) % ids.length]);
+        if (other) this.spawnEnemy(other, 'left');
+        this.breakoutSpawned += 1;
+      }
+    }
+    if (this.player.x >= this.breakoutGoalX) {
+      emitToast('突围成功！', 1800);
+      this.clearEnemies();
+      this.completeNode();
+      return;
+    }
+    if (this.breakoutLeftMs <= 0) {
+      this.nodeBusy = true;
+      emitToast('追兵合围，没能冲出去', 2000);
+      this.time.delayedCall(900, () => this.showStoryFail());
+    }
+  }
+
+  /**
+   * 突围关的追兵种类：优先读 `params.breakout_enemy`（可写数组，两侧轮换），
+   * 没写就取该节点波次里出现过的敌人（保留老数据的行为），再没有就用绿营兵。
+   */
+  private breakoutEnemyIds(): string[] {
+    const raw = this.node?.params.breakout_enemy;
+    if (typeof raw === 'string') return [raw];
+    if (Array.isArray(raw) && raw.length > 0) return raw.map(String);
+    const waves = (this.node?.params.waves ?? []) as { spawns: { enemy: string }[] }[];
+    const fromWaves = waves.flatMap((w) => w.spawns?.map((sp) => sp.enemy) ?? []);
+    const uniq = [...new Set(fromWaves)];
+    return uniq.length > 0 ? uniq : ['en_qing_green'];
+  }
+
+  /**
+   * 斩首：Boss 开场就在，援军按节奏补。
+   *
+   * 援军不设上限地刷会变成「清小兵比赛」，所以这里卡一个上限：
+   * 场上非 Boss 敌人少于 4 个才补，而且间隔 9 秒 —— 干扰一直在，但不是主菜。
+   */
+  private updateAssassinate(delta: number): void {
+    void delta;
+    if (this.nodeBusy || !this.bossSpawned) return;
+    const bossAlive = this.enemies.some((e) => e.alive && e.def.tier === 'boss');
+    if (!bossAlive) return;
+    const mobs = this.enemies.filter((e) => e.alive && e.def.tier !== 'boss').length;
+    if (mobs >= 4 || this.time.now < this.reinforceAt) return;
+    this.reinforceAt = this.time.now + 9000;
+    const raw = this.node?.params.reinforce_enemy;
+    const ids = typeof raw === 'string' ? [raw] : this.breakoutEnemyIds();
+    const def = this.findEnemy(ids[0]);
+    if (!def) return;
+    this.spawnEnemy(def, 'right');
+    this.spawnEnemy(def, 'left');
+    emitToast('援军赶到', 1200);
+  }
+
   private updateWorld(_time: number, delta: number): void {
     // 换武器面板放在最前面：即便切节点把 player / map 清掉了，也要先把面板收干净。
     // 每帧复检门禁，节点完成、副本结算、战败、切节点、阵亡都会让它失效 → 自动收起。
@@ -6752,6 +7342,10 @@ export class LevelScene extends Phaser.Scene {
     }
     // 「技」键按用户要求去掉了（多一个常驻技能键只会让人以为坏了）；
     // 想保留重击就写在这一段里，别再往 InputSystem 加按钮。
+    // 「挡」= 弹反（v4.0）：短窗口，挡掉一次攻击并让对手露出破绽
+    if (controls.parryPressed && this.mode === 'combat' && !this.dialogue?.isActive) {
+      this.player.tryParry();
+    }
     if (controls.dodgePressed) {
       const f = this.player.facingVector();
       const mv = Math.hypot(controls.moveX, controls.moveY) > 0.1;
@@ -6786,7 +7380,15 @@ export class LevelScene extends Phaser.Scene {
     // 敌人
     for (const e of [...this.enemies]) {
       // 护送模式：敌人打最近的目标（玩家或护送的战士）
-      const target =
+      type EnemyTarget = {
+        x: number;
+        y: number;
+        alive: boolean;
+        isInvincible: boolean;
+        ally?: Ally;
+        point?: boolean;
+      };
+      let target: EnemyTarget =
         this.mode === 'escort'
           ? this.escortNearestTarget(e.x, e.y)
           : {
@@ -6795,7 +7397,24 @@ export class LevelScene extends Phaser.Scene {
               alive: this.player.alive,
               isInvincible: this.player.isInvincible,
               ally: undefined as Ally | undefined,
+              point: false,
             };
+      // 守点模式：敌人打「更近的那个」—— 你站得远，它们就绕过你去拆阵地。
+      // Boss 不参与（它的招式循环只认玩家），否则军舰会对着炮台开炮。
+      if (this.defendPoint && this.defendPoint.hp > 0 && e.def.tier !== 'boss') {
+        const dPlayer = Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y);
+        const dPoint = Phaser.Math.Distance.Between(e.x, e.y, this.defendPoint.x, this.defendPoint.y);
+        if (dPoint < dPlayer) {
+          target = {
+            x: this.defendPoint.x,
+            y: this.defendPoint.y,
+            alive: true,
+            isInvincible: false,
+            ally: undefined,
+            point: true,
+          };
+        }
+      }
       e.update(
         delta,
         { x: target.x, y: target.y, alive: target.alive, isInvincible: target.isInvincible },
@@ -6805,6 +7424,14 @@ export class LevelScene extends Phaser.Scene {
           onPlayerHit: (damage, from) => {
             if (target.ally) {
               this.damageAlly(target.ally, damage);
+              return;
+            }
+            if (target.point) {
+              this.damageDefendPoint(damage);
+              return;
+            }
+            if (this.player.isParrying) {
+              this.parrySuccess(from);
               return;
             }
             const d = this.player.takeDamage(incoming(damage));
@@ -6838,7 +7465,7 @@ export class LevelScene extends Phaser.Scene {
               );
             }
           },
-          onRangedAttack: (from, tx, ty) => this.spawnEnemyProjectile(from, tx, ty),
+          onRangedAttack: (from, tx, ty) => this.spawnEnemyProjectile(from, tx, ty, target.point),
           // 敌人近战也要有刀光（甲方：「敌人没有攻击动作，没有刀光显示范围」）
           // 出手声按档位分：杂鱼尖促、精英更沉、军舰带风压——听声就知道谁在砍你。
           // 扇形的半径与角度直接取这一击的判定框，刀光画多大就真能打到多大。
@@ -6859,10 +7486,25 @@ export class LevelScene extends Phaser.Scene {
           // 军舰的「舷炮齐射」改成有落点预警的重炮（甲方 m12276）：
           // 直接飞过来的弹幕躲不掉，红圈预警才叫「提示落点让角色可以躲开」。
           // 其他 Boss 没有船体，仍用原来的扇形弹幕。
-          onVolley: (en, count, spread) =>
-            en === this.bossShip ? this.bossSalvo(en, Math.min(3, count), spread) : this.bossVolley(en, count, spread),
+          onVolley: (en, count, spread, mult) =>
+            en === this.bossShip
+              ? this.bossSalvo(en, Math.min(3, count), spread)
+              : this.bossVolley(en, count, spread, mult),
+          onLine: (en, count, mult) => this.bossLine(en, count, mult),
+          onRing: (en, count, mult) => this.bossRing(en, count, mult),
+          onRain: (en, count, spread, mult) => this.bossRain(en, count, spread, mult),
+          onSalvo: (en, count, spread, mult) => this.bossSalvo(en, Math.min(3, count), spread, mult),
           onSummon: (en, id, count) => this.bossSummon(en, id, count),
           onCharge: (en, dx, dy) => this.bossCharge(en, dx, dy),
+          onEnrage: (en) => this.bossEnrage(en),
+          onSnipeAim: (en, tx, ty) => this.snipeAimLine(en, tx, ty),
+          onSnipe: (en, tx, ty, mult) => this.bossSnipe(en, tx, ty, mult),
+          onExplode: (en, radius, damage) => this.enemyExplode(en, radius, damage),
+          onShieldBreak: (en) => this.enemyShieldBreak(en),
+          onMove: (en, move) => {
+            // 招式名播报：让玩家知道「它刚才那一下叫什么」，下一次好认
+            emitToast(`${en.def.name} · ${move.label}`, 1100);
+          },
         },
         rng,
       );
@@ -6871,8 +7513,12 @@ export class LevelScene extends Phaser.Scene {
     this.updateProjectiles(delta);
     this.collectNearbyItems();
 
+    // 突围与斩首不走「清波 → 下一波」的循环，各自有自己的节奏
+    if (this.mode === 'combat' && this.template === 'breakout') this.updateBreakout(delta);
+    if (this.mode === 'combat' && this.template === 'assassinate') this.updateAssassinate(delta);
+
     // 战斗波次推进
-    if (this.mode === 'combat' && !this.bossSpawned) {
+    if (this.mode === 'combat' && !this.bossSpawned && this.template !== 'breakout' && this.template !== 'assassinate') {
       const alive = this.enemies.filter((e) => e.alive).length;
       if (!this.wavePending && alive === 0) {
         const waves = this.waveList();

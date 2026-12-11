@@ -9,10 +9,11 @@
    "outro_dialogue_ref": "dlg_ch00_act1_intro_outro",
    "participants": [
     "narrator",
-    "lin_zexu",
-    "guan_tianpei",
     "xiangmin",
-    "shuiyong"
+    "lin_zexu",
+    "wo",
+    "shuiyong",
+    "guan_tianpei"
    ],
    "enemy_ref": null,
    "map_ref": "map_ch00_act1a",
@@ -39,9 +40,10 @@
    "outro_dialogue_ref": "dlg_ch00_act1_pool_outro",
    "participants": [
     "narrator",
+    "xiangmin",
     "lin_zexu",
-    "guan_tianpei",
-    "xiangmin"
+    "wo",
+    "guan_tianpei"
    ],
    "enemy_ref": null,
    "map_ref": "map_ch00_act1a",
@@ -65,8 +67,9 @@
    "participants": [
     "guan_tianpei",
     "shuiyong",
-    "lin_zexu",
-    "narrator"
+    "narrator",
+    "wo",
+    "lin_zexu"
    ],
    "enemy_ref": null,
    "map_ref": "map_ch00_act1b",
@@ -105,6 +108,11 @@
         "spawn": "right"
        },
        {
+        "enemy": "en_uk_sapper",
+        "count": 2,
+        "spawn": "right"
+       },
+       {
         "enemy": "en_gough",
         "count": 1,
         "spawn": "right"
@@ -128,7 +136,13 @@
      "1842 年 8 月 29 日，英舰泊于南京下关江面。",
      "《南京条约》：割香港岛，赔款 2100 万银元，开五口通商。",
      "中国开始沦为半殖民地半封建社会。"
-    ]
+    ],
+    "template": "defend",
+    "defend": {
+     "name": "威远炮台",
+     "hp": 340
+    },
+    "objective": "守住威远炮台，别让英军摸上来"
    },
    "title": "虎门炮台守卫战",
    "year": 1841,
@@ -158,6 +172,7 @@
     "narrator",
     "pottinger",
     "qiying",
+    "wo",
     "lin_zexu"
    ],
    "enemy_ref": null,
@@ -170,11 +185,27 @@
     "options": [
      {
       "label": "拒签，再战",
-      "outcome": "军费已空、炮台尽失、援兵无望。历史没有给出这个选项。"
+      "outcome": "军费已空、炮台尽失、援兵无望。历史没有给出这个选项。",
+      "effects": {
+       "toast": "军费已空，援兵无望",
+       "next_battle": {
+        "enemy_count_mult": 1.3,
+        "enemy_hp_mult": 1.15,
+        "note": "《南京条约》之后：下一战敌军更多、更硬"
+       }
+      }
      },
      {
       "label": "签字",
-      "outcome": "《南京条约》成为中国近代史上第一个不平等条约。"
+      "outcome": "《南京条约》成为中国近代史上第一个不平等条约。",
+      "effects": {
+       "toast": "条约签下，士气低落",
+       "next_battle": {
+        "player_atk_pct": -12,
+        "player_def_pct": -15,
+        "note": "《南京条约》之后：下一战我方攻防下降"
+       }
+      }
      }
     ],
     "must_pick": 1,
@@ -194,7 +225,8 @@
     "narrator",
     "hong_xiuquan",
     "yang_xiuqing",
-    "taiping_bing"
+    "taiping_bing",
+    "wo"
    ],
    "enemy_ref": null,
    "map_ref": "map_ch00_tp_village",
@@ -222,6 +254,11 @@
         "enemy": "en_qing_rifleman",
         "count": 1,
         "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_shield",
+        "count": 2,
+        "spawn": "right"
        }
       ]
      },
@@ -234,6 +271,11 @@
        },
        {
         "enemy": "en_qing_rifleman",
+        "count": 1,
+        "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_banner",
         "count": 1,
         "spawn": "right"
        }
@@ -271,8 +313,9 @@
    "outro_dialogue_ref": "dlg_ch00_act2_dongwang_outro",
    "participants": [
     "narrator",
-    "hong_xiuquan",
     "yang_xiuqing",
+    "hong_xiuquan",
+    "wo",
     "taiping_bing"
    ],
    "enemy_ref": null,
@@ -280,28 +323,10 @@
    "params": {
     "mode": "combat",
     "recommended_level": 4,
-    "waves": [
-     {
-      "spawns": [
-       {
-        "enemy": "en_taiping_bing",
-        "count": 6,
-        "spawn": "right"
-       }
-      ]
-     },
-     {
-      "spawns": [
-       {
-        "enemy": "en_taiping_bing",
-        "count": 8,
-        "spawn": "right"
-       }
-      ]
-     }
-    ],
     "boss": "en_boss_dongwang",
-    "objective": "压住东殿，逼东王退兵"
+    "objective": "拿下东王杨秀清",
+    "template": "assassinate",
+    "reinforce_enemy": "en_taiping_bing"
    },
    "title": "第二幕 · 天京事变① 天王对东王",
    "year": 1856,
@@ -330,6 +355,7 @@
    "participants": [
     "narrator",
     "wei_changhui",
+    "wo",
     "yang_xiuqing",
     "taiping_bing"
    ],
@@ -338,29 +364,17 @@
    "params": {
     "mode": "combat",
     "recommended_level": 4,
-    "waves": [
-     {
-      "spawns": [
-       {
-        "enemy": "en_taiping_bing",
-        "count": 8,
-        "spawn": "right"
-       }
-      ]
-     },
-     {
-      "spawns": [
-       {
-        "enemy": "en_taiping_bing",
-        "count": 6,
-        "spawn": "right"
-       }
-      ]
-     }
-    ],
     "boss": "en_boss_dongwang",
     "reward_knowledge": "kc_1856_intrigue",
-    "objective": "围住东王府，拿下杨秀清"
+    "objective": "限时杀进东王府",
+    "template": "breakout",
+    "breakout": {
+     "time_ms": 75000
+    },
+    "breakout_enemy": [
+     "en_taiping_bing",
+     "en_taiping_bing"
+    ]
    },
    "title": "第二幕 · 天京事变② 北王诛东王",
    "year": 1856,
@@ -391,6 +405,7 @@
     "hong_xiuquan",
     "wei_changhui",
     "shi_dakai",
+    "wo",
     "taiping_bing"
    ],
    "enemy_ref": null,
@@ -398,26 +413,6 @@
    "params": {
     "mode": "combat",
     "recommended_level": 5,
-    "waves": [
-     {
-      "spawns": [
-       {
-        "enemy": "en_taiping_bing",
-        "count": 8,
-        "spawn": "right"
-       }
-      ]
-     },
-     {
-      "spawns": [
-       {
-        "enemy": "en_taiping_bing",
-        "count": 8,
-        "spawn": "right"
-       }
-      ]
-     }
-    ],
     "boss": "en_boss_beiwang",
     "taiping_after": 55,
     "drop_cinema_title": "天京事变",
@@ -429,7 +424,9 @@
      "东王、北王、翼王，开国的兄弟散了。",
      "太平军的血条，从此再没满过。"
     ],
-    "objective": "拿下北王，止住杀戮"
+    "objective": "诛杀北王韦昌辉",
+    "template": "assassinate",
+    "reinforce_enemy": "en_taiping_bing"
    },
    "title": "第二幕 · 天京事变③ 北王伏诛",
    "year": 1856,
@@ -457,8 +454,9 @@
    "outro_dialogue_ref": "dlg_ch00_act2_fall_outro",
    "participants": [
     "narrator",
-    "li_xiucheng",
     "zeng_guofan",
+    "li_xiucheng",
+    "wo",
     "taiping_bing"
    ],
    "enemy_ref": null,
@@ -554,7 +552,12 @@
      "农民能揭竿，却建不起一个新朝廷。"
     ],
     "after_toast": "历史继续向前",
-    "objective": "守住城墙，拖住湘军"
+    "objective": "守住天京城墙",
+    "template": "defend",
+    "defend": {
+     "name": "天京城墙",
+     "hp": 420
+    }
    },
    "title": "第三幕 · 天京殉国",
    "year": 1864,
@@ -594,7 +597,8 @@
     "narrator",
     "yixin",
     "woren",
-    "li_hongzhang"
+    "li_hongzhang",
+    "wo"
    ]
   },
   {
@@ -618,7 +622,8 @@
    "participants": [
     "narrator",
     "li_hongzhang",
-    "gongjiang"
+    "gongjiang",
+    "wo"
    ]
   },
   {
@@ -703,23 +708,23 @@
      }
     ],
     "finale": {
-      "title": "致远撞向吉野",
-      "lines": [
-        "邓世昌：致远，冲上去！",
-        "吉野号闪避不及，舰体被撞出一道裂口。",
-        "致远舰沉入黄海，全舰二百余人无一生还。"
-      ],
-      "hint": "点击继续",
-      "charge_ms": 2600,
-      "barrage": {
-        "title": "吉野号 · 速射炮齐射",
-        "warn": "速射炮全部转向——整片海面都在杀伤范围内。",
-        "hit": "一轮齐射落在致远舰上，炮位崩塌、火势蔓延。",
-        "note": "炮弹打光之前，致远已经被打穿了。",
-        "hp_mult": 3,
-        "warn_ms": 1800,
-        "hold_ms": 1100
-      }
+     "title": "致远撞向吉野",
+     "lines": [
+      "邓世昌：致远，冲上去！",
+      "吉野号闪避不及，舰体被撞出一道裂口。",
+      "致远舰沉入黄海，全舰二百余人无一生还。"
+     ],
+     "hint": "点击继续",
+     "charge_ms": 2600,
+     "barrage": {
+      "title": "吉野号 · 速射炮齐射",
+      "warn": "速射炮全部转向——整片海面都在杀伤范围内。",
+      "hit": "一轮齐射落在致远舰上，炮位崩塌、火势蔓延。",
+      "note": "炮弹打光之前，致远已经被打穿了。",
+      "hp_mult": 3,
+      "warn_ms": 1800,
+      "hold_ms": 1100
+     }
     }
    },
    "params": {
@@ -741,6 +746,11 @@
         "enemy": "en_jp_infantry",
         "count": 4,
         "spawn": "right"
+       },
+       {
+        "enemy": "en_jp_sniper",
+        "count": 1,
+        "spawn": "right"
        }
       ]
      },
@@ -749,6 +759,11 @@
        {
         "enemy": "en_jp_officer",
         "count": 2,
+        "spawn": "right"
+       },
+       {
+        "enemy": "en_jp_sniper",
+        "count": 1,
         "spawn": "right"
        }
       ]
@@ -775,8 +790,9 @@
    "year": 1894,
    "participants": [
     "narrator",
-    "deng_shichang",
     "jp_captain",
+    "deng_shichang",
+    "wo",
     "li_hongzhang"
    ]
   },
@@ -797,15 +813,37 @@
     "options": [
      {
       "label": "签字，先保住京城",
-      "outcome": "签了。赔款要还四十年，台湾从此隔了一道海峡。"
+      "outcome": "签了。赔款要还四十年，台湾从此隔了一道海峡。",
+      "effects": {
+       "toast": "赔款要还四十年",
+       "next_battle": {
+        "player_def_pct": -20,
+        "note": "巨额赔款：下一战我方防御下降"
+       }
+      }
      },
      {
       "label": "不签，再打下去",
-      "outcome": "不签，日军就打到山海关。朝廷没有第二支北洋舰队了。"
+      "outcome": "不签，日军就打到山海关。朝廷没有第二支北洋舰队了。",
+      "effects": {
+       "toast": "日军逼近山海关",
+       "next_battle": {
+        "enemy_count_mult": 1.35,
+        "note": "再打下去：下一战敌军多三成半"
+       }
+      }
      },
      {
       "label": "拖，等列强来调停",
-      "outcome": "列强只关心自己的利益，调停的结果是更多的要求。"
+      "outcome": "列强只关心自己的利益，调停的结果是更多的要求。",
+      "effects": {
+       "toast": "调停的结果是更多的要求",
+       "next_battle": {
+        "enemy_hp_mult": 1.25,
+        "player_atk_pct": -8,
+        "note": "列强调停：下一战敌军更耐打、我方攻击下降"
+       }
+      }
      }
     ],
     "must_pick": 0,
@@ -815,7 +853,8 @@
    "year": 1895,
    "participants": [
     "narrator",
-    "li_hongzhang"
+    "li_hongzhang",
+    "wo"
    ]
   },
   {
@@ -838,7 +877,8 @@
    "participants": [
     "narrator",
     "kang_youwei",
-    "liang_qichao"
+    "liang_qichao",
+    "wo"
    ]
   },
   {
@@ -862,7 +902,8 @@
     "narrator",
     "guangxu",
     "kang_youwei",
-    "cixi"
+    "cixi",
+    "wo"
    ]
   },
   {
@@ -891,68 +932,25 @@
    "params": {
     "mode": "combat",
     "recommended_level": 7,
-    "waves": [
-     {
-      "spawns": [
-       {
-        "enemy": "en_qing_green",
-        "count": 5,
-        "spawn": "right"
-       },
-       {
-        "enemy": "en_qing_rifleman",
-        "count": 1,
-        "spawn": "right"
-       }
-      ]
-     },
-     {
-      "spawns": [
-       {
-        "enemy": "en_qing_green",
-        "count": 4,
-        "spawn": "right"
-       },
-       {
-        "enemy": "en_qing_rifleman",
-        "count": 1,
-        "spawn": "right"
-       }
-      ]
-     },
-     {
-      "spawns": [
-       {
-        "enemy": "en_qing_cavalry",
-        "count": 2,
-        "spawn": "right"
-       },
-       {
-        "enemy": "en_qing_rifleman",
-        "count": 1,
-        "spawn": "right"
-       }
-      ]
-     },
-     {
-      "spawns": [
-       {
-        "enemy": "en_qing_batou",
-        "count": 1,
-        "spawn": "right"
-       }
-      ]
-     }
-    ],
     "boss": "en_boss_qing_zhitong",
-    "reward_knowledge": "kc_1898_coup"
+    "reward_knowledge": "kc_1898_coup",
+    "template": "breakout",
+    "breakout": {
+     "time_ms": 80000
+    },
+    "breakout_enemy": [
+     "en_qing_green",
+     "en_qing_rifleman"
+    ],
+    "objective": "限时冲出南海会馆"
    },
    "title": "戊戌政变之夜",
    "year": 1898,
    "participants": [
     "narrator",
     "liang_qichao",
-    "tan_sitong"
+    "tan_sitong",
+    "wo"
    ]
   },
   {
@@ -972,15 +970,36 @@
     "options": [
      {
       "label": "留下，等他们来抓",
-      "outcome": "谭嗣同留下。他说：各国变法，无不从流血而成。"
+      "outcome": "谭嗣同留下。他说：各国变法，无不从流血而成。",
+      "effects": {
+       "toast": "谭嗣同留下",
+       "next_battle": {
+        "player_atk_pct": 15,
+        "note": "有人留下来流血：下一战我方攻击提升"
+       }
+      }
      },
      {
       "label": "走，去日本再图后举",
-      "outcome": "走得掉。可总有人要留下来，把这条路走到尽头。"
+      "outcome": "走得掉。可总有人要留下来，把这条路走到尽头。",
+      "effects": {
+       "toast": "走得掉",
+       "next_battle": {
+        "enemy_count_mult": 1.25,
+        "note": "无人断后：下一战敌军更多"
+       }
+      }
      },
      {
       "label": "去求袁世凯发兵",
-      "outcome": "袁世凯转身去了荣禄府上。兵没有来，刀来了。"
+      "outcome": "袁世凯转身去了荣禄府上。兵没有来，刀来了。",
+      "effects": {
+       "toast": "兵没有来，刀来了",
+       "next_battle": {
+        "enemy_hp_mult": 1.3,
+        "note": "袁世凯倒戈：下一战敌军更耐打"
+       }
+      }
      }
     ],
     "must_pick": 0,
@@ -991,7 +1010,8 @@
    "participants": [
     "narrator",
     "cixi",
-    "tan_sitong"
+    "tan_sitong",
+    "wo"
    ]
   },
   {
@@ -1043,7 +1063,12 @@
         "spawn": "right"
        },
        {
-        "enemy": "en_qing_rifleman",
+        "enemy": "en_qing_shield",
+        "count": 2,
+        "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_banner",
         "count": 1,
         "spawn": "right"
        }
@@ -1055,6 +1080,11 @@
         "enemy": "en_qing_cavalry",
         "count": 3,
         "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_rifleman",
+        "count": 1,
+        "spawn": "right"
        }
       ]
      },
@@ -1064,11 +1094,16 @@
         "enemy": "en_qing_batou",
         "count": 2,
         "spawn": "right"
+       },
+       {
+        "enemy": "en_qing_shield",
+        "count": 2,
+        "spawn": "right"
        }
       ]
      }
     ],
-    "boss": "en_boss_qing_zhitong",
+    "boss": "en_boss_wuchang",
     "reward_knowledge": "kc_1911_wuchang"
    },
    "title": "武昌起义",
@@ -1076,7 +1111,8 @@
    "participants": [
     "narrator",
     "xinhai_bing",
-    "li_yuanhong"
+    "li_yuanhong",
+    "wo"
    ]
   },
   {
@@ -1098,7 +1134,8 @@
    "year": 1912,
    "participants": [
     "narrator",
-    "sun_zhongshan"
+    "sun_zhongshan",
+    "wo"
    ]
   },
   {
@@ -1118,15 +1155,27 @@
     "options": [
      {
       "label": "让，先让帝制终结",
-      "outcome": "帝制终结了，共和也埋下了隐患。但这一步，必须有人先走。"
+      "outcome": "帝制终结了，共和也埋下了隐患。但这一步，必须有人先走。",
+      "effects": {
+       "toast": "帝制终结，隐患埋下",
+       "knowledge": "kc_1912_tuwei"
+      }
      },
      {
       "label": "不让，北伐到底",
-      "outcome": "北伐要钱要兵，十三省各自为政，革命党拿不出第二支军队。"
+      "outcome": "北伐要钱要兵，十三省各自为政，革命党拿不出第二支军队。",
+      "effects": {
+       "toast": "北伐要钱要兵",
+       "knowledge": "kc_1911_nanjing"
+      }
      },
      {
       "label": "让，但用约法捆住他",
-      "outcome": "《临时约法》写下了主权在民。纸上的东西，日后要靠人来守。"
+      "outcome": "《临时约法》写下了主权在民。纸上的东西，日后要靠人来守。",
+      "effects": {
+       "toast": "纸上的东西，日后要靠人来守",
+       "knowledge": "kc_1912_yuefa"
+      }
      }
     ],
     "must_pick": 0,
@@ -1138,7 +1187,8 @@
     "narrator",
     "yuan_shikai",
     "longyu",
-    "sun_zhongshan"
+    "sun_zhongshan",
+    "wo"
    ]
   }
  ]

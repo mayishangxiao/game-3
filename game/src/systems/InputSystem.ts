@@ -17,6 +17,8 @@ export const controls = {
   attackPressed: false,
   cannonPressed: false,
   dodgePressed: false,
+  /** 「挡」= 弹反（v4.0） */
+  parryPressed: false,
   interactPressed: false,
   pausePressed: false,
   /** 每帧末清空「本帧按下」类标志 */
@@ -24,6 +26,7 @@ export const controls = {
     this.attackPressed = false;
     this.cannonPressed = false;
     this.dodgePressed = false;
+    this.parryPressed = false;
     this.interactPressed = false;
     this.pausePressed = false;
   },
@@ -42,6 +45,7 @@ const LAYOUT = {
   attack: CONTROL_LAYOUT.attack,
   cannon: CONTROL_LAYOUT.cannon,
   dodge: CONTROL_LAYOUT.dodge,
+  parry: CONTROL_LAYOUT.parry,
   interact: CONTROL_LAYOUT.interact,
 };
 
@@ -49,7 +53,7 @@ const LAYOUT = {
 const HIT_PAD = CONTROL_HIT_PAD;
 
 /** 一根手指一次只认一个用途 */
-type ControlRole = 'stick' | 'attack' | 'cannon' | 'dodge' | 'interact';
+type ControlRole = 'stick' | 'attack' | 'cannon' | 'dodge' | 'parry' | 'interact';
 
 export class InputSystem {
   private scene: Phaser.Scene;
@@ -66,6 +70,8 @@ export class InputSystem {
   private cannonShown = false;
   /** 炮键的全部视觉件与命中区（隐藏时连命中区一起收，免得点到空气） */
   private cannonParts: Array<{ setVisible(v: boolean): unknown }> = [];
+  /** 「挡」键的视觉件：跟随整体显隐，没有单独的门禁（每一关都能弹反） */
+  private parryParts: Array<{ setVisible(v: boolean): unknown }> = [];
   private stickPointerId: number | null = null;
   /**
    * 手指 → 用途。
@@ -151,6 +157,14 @@ export class InputSystem {
     this.makeButton('dodge', LAYOUT.dodge, '闪', () => {
       controls.dodgePressed = true;
     });
+
+    // ---- 「挡」= 弹反：蓝底白字，和「攻」「闪」「炮」一眼分得开 ----
+    const parryBtn = this.makeButton('parry', LAYOUT.parry, '挡', () => {
+      controls.parryPressed = true;
+    });
+    parryBtn.face.setFillStyle(PALETTE.indigo, 0.85).setStrokeStyle(1, PALETTE.paper);
+    this.parryParts = [parryBtn.face, parryBtn.text];
+    this.parts.push(...this.parryParts);
 
     // ---- 交互键（靠近可交互物时淡入） ----
     this.interactBtn = scene.add
@@ -363,6 +377,7 @@ export class InputSystem {
     if (Phaser.Input.Keyboard.JustDown(k.L) || Phaser.Input.Keyboard.JustDown(k.SHIFT)) {
       controls.dodgePressed = true;
     }
+    if (Phaser.Input.Keyboard.JustDown(k.K)) controls.parryPressed = true;
     if (Phaser.Input.Keyboard.JustDown(k.E)) controls.interactPressed = true;
     if (Phaser.Input.Keyboard.JustDown(k.ESC)) controls.pausePressed = true;
   }

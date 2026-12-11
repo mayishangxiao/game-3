@@ -263,6 +263,39 @@ export function hideToast(): void {
   toast.style.display = 'none';
 }
 
+/* ==================== 战斗字幕（v4.0） ==================== */
+
+let bark: HTMLDivElement | null = null;
+let barkName: HTMLSpanElement | null = null;
+let barkText: HTMLSpanElement | null = null;
+let barkTimer: number | null = null;
+
+/** 战斗字幕：说话人（金色）+ 台词（白字），默认停 2.6 秒 */
+export function showBark(speaker: string, text: string, ms = 2600): void {
+  ensure();
+  if (!bark) {
+    bark = ui?.querySelector('#dom-bark') as HTMLDivElement | null;
+    barkName = ui?.querySelector('#dom-bark-name') as HTMLSpanElement | null;
+    barkText = ui?.querySelector('#dom-bark-text') as HTMLSpanElement | null;
+  }
+  if (!bark || !barkName || !barkText) return;
+  barkName.textContent = speaker ? `${speaker}：` : '';
+  barkText.textContent = text;
+  bark.style.display = 'block';
+  if (barkTimer) window.clearTimeout(barkTimer);
+  barkTimer = window.setTimeout(() => {
+    if (bark) bark.style.display = 'none';
+  }, ms);
+}
+
+/** 立刻收掉字幕（切节点 / 开面板前用，免得上一句台词压在新画面上） */
+export function hideBark(): void {
+  ensure();
+  if (barkTimer) window.clearTimeout(barkTimer);
+  barkTimer = null;
+  if (bark) bark.style.display = 'none';
+}
+
 /**
  * 自动存档提示。用右上角小字而不是中央 toast：后者是叙事/战斗反馈，
  * 每 60 秒弹一次会把重要台词顶掉。离页时那次不显示（页面正在关，没人看）。

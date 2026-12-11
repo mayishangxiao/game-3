@@ -32,7 +32,8 @@
   "li_yuanhong": "黎元洪",
   "sun_zhongshan": "孙中山",
   "longyu": "隆裕太后",
-  "jp_captain": "日军舰长"
+  "jp_captain": "日军舰长",
+  "wo": "我"
  },
  "dialogues": [
   {
@@ -40,26 +41,26 @@
    "speaker": "narrator",
    "participants": [
     "narrator",
+    "xiangmin",
     "lin_zexu",
-    "guan_tianpei",
-    "xiangmin"
+    "wo"
    ],
    "lines": [
     {
      "speaker": "narrator",
-     "text": "道光十九年六月，\n钦差大臣林则徐\n到了广东虎门。"
+     "text": "道光十九年六月，\n虎门海滩。"
+    },
+    {
+     "speaker": "xiangmin",
+     "text": "钦差大臣到了？\n滩上堆成山的箱子，\n就是洋人的烟土。"
     },
     {
      "speaker": "lin_zexu",
      "text": "若犹泄泄视之，\n数十年后，中原\n几无可以御敌之兵。"
     },
     {
-     "speaker": "guan_tianpei",
-     "text": "水师已封住海口，\n缴来的烟土\n都堆在滩上。"
-    },
-    {
-     "speaker": "xiangmin",
-     "text": "一万九千多箱，\n要销到什么时候？"
+     "speaker": "wo",
+     "text": "大人，这一箱箱的\n要搬到哪里去？"
     },
     {
      "speaker": "lin_zexu",
@@ -76,14 +77,19 @@
    "speaker": "narrator",
    "participants": [
     "narrator",
+    "xiangmin",
     "lin_zexu",
-    "guan_tianpei",
-    "xiangmin"
+    "wo",
+    "guan_tianpei"
    ],
    "lines": [
     {
      "speaker": "narrator",
-     "text": "海水浸泡，再加石灰。\n池水沸腾，烟土化尽。"
+     "text": "海水灌进池子，\n撒下石灰。"
+    },
+    {
+     "speaker": "xiangmin",
+     "text": "池水滚起来了！\n那黑东西在化。"
     },
     {
      "speaker": "lin_zexu",
@@ -94,8 +100,8 @@
      }
     },
     {
-     "speaker": "xiangmin",
-     "text": "二十三天，\n销烟二百三十七万余斤。"
+     "speaker": "wo",
+     "text": "二十三天，\n二百三十七万斤。\n手都搬麻了。"
     },
     {
      "speaker": "guan_tianpei",
@@ -103,7 +109,7 @@
     },
     {
      "speaker": "narrator",
-     "text": "可是海面上，\n英国的兵船已经来了。",
+     "text": "海雾里，\n英国的兵船已经来了。",
      "action": {
       "type": "end"
      }
@@ -116,7 +122,7 @@
    "participants": [
     "lin_zexu",
     "shuiyong",
-    "narrator"
+    "wo"
    ],
    "lines": [
     {
@@ -128,12 +134,12 @@
      "text": "大人，箱子都齐了。"
     },
     {
-     "speaker": "lin_zexu",
-     "text": "这滩上两万余箱，\n一箱不留，全数销尽。"
+     "speaker": "wo",
+     "text": "滩上两万来箱，\n一箱不留？"
     },
     {
      "speaker": "lin_zexu",
-     "text": "浇上海水与石灰便是。\n动手罢。"
+     "text": "一箱不留，全数销尽。\n浇上海水与石灰便是。\n动手罢。"
     }
    ]
   },
@@ -144,32 +150,37 @@
     "guan_tianpei",
     "shuiyong",
     "narrator",
+    "wo",
     "lin_zexu"
    ],
    "lines": [
     {
      "speaker": "guan_tianpei",
-     "text": "我是广东水师提督\n关天培。威远炮台，\n就交给我了。"
+     "text": "（把火把按在炮门上）\n这尊炮，跟了我十一年。"
     },
     {
      "speaker": "shuiyong",
-     "text": "军费又减了，\n炮弹只剩三十几发。"
+     "text": "大人，库里的炮弹\n数过了——三十四发。"
     },
     {
      "speaker": "guan_tianpei",
-     "text": "炮台修了三年，\n招募水勇三千。"
+     "text": "够了。\n一发，换它一条船。"
     },
     {
      "speaker": "narrator",
-     "text": "英舰的铁壳，\n旧式前装炮打不穿。"
+     "text": "海雾里，\n铁壳舰的轮廓压过来。"
+    },
+    {
+     "speaker": "wo",
+     "text": "提督，那铁壳\n我们的炮打得穿吗？"
     },
     {
      "speaker": "lin_zexu",
-     "text": "关军门，\n广东就托付你了。"
+     "text": "关军门……"
     },
     {
      "speaker": "guan_tianpei",
-     "text": "守住这里。",
+     "text": "钦差不必说了。\n守住这里。",
      "action": {
       "type": "bgm",
       "value": "bgm_battle"
@@ -182,20 +193,25 @@
    "speaker": "guan_tianpei",
    "participants": [
     "guan_tianpei",
-    "shuiyong"
+    "shuiyong",
+    "wo"
    ],
    "lines": [
     {
      "speaker": "guan_tianpei",
-     "text": "这门炮，还能打。\n弹药库里只剩三十几发。"
+     "text": "这门炮还能打。\n弹药库里只剩三十几发。"
     },
     {
      "speaker": "shuiyong",
      "text": "提督，省着用。"
     },
     {
+     "speaker": "wo",
+     "text": "我来装填。"
+    },
+    {
      "speaker": "guan_tianpei",
-     "text": "瞄准船身与桅杆。"
+     "text": "瞄准船身与桅杆。\n打不穿铁壳，\n就打它的炮位。"
     }
    ]
   },
@@ -206,36 +222,37 @@
     "narrator",
     "pottinger",
     "qiying",
+    "wo",
     "lin_zexu"
    ],
    "lines": [
     {
      "speaker": "narrator",
-     "text": "道光二十二年七月，\n英舰皋华丽号\n泊在南京下关江面。"
+     "text": "道光二十二年七月，\n英舰泊在下关江面。"
     },
     {
      "speaker": "pottinger",
-     "text": "条款已经拟好：\n割地、赔款、五口通商。"
+     "text": "条款拟好了：\n割地、赔款、五口通商。"
     },
     {
      "speaker": "qiying",
      "text": "朝廷准了。\n签罢，便退兵。"
     },
     {
-     "speaker": "narrator",
-     "text": "割香港岛，\n赔款两千一百万银元，\n开五口通商。",
+     "speaker": "wo",
+     "text": "虎门那些弟兄，\n就换来这一纸？"
+    },
+    {
+     "speaker": "lin_zexu",
+     "text": "海防一日不修，\n这样的约还会有。",
      "action": {
       "type": "knowledge",
       "item": "kc_1842_nanjing"
      }
     },
     {
-     "speaker": "lin_zexu",
-     "text": "海防一日不修，\n这样的约还会有。"
-    },
-    {
      "speaker": "narrator",
-     "text": "第一个不平等条约，\n此后一百年的开端。",
+     "text": "第一个不平等条约。",
      "action": {
       "type": "end"
      }
@@ -247,6 +264,7 @@
    "speaker": "shuiyong",
    "participants": [
     "shuiyong",
+    "wo",
     "lin_zexu",
     "guan_tianpei",
     "narrator"
@@ -255,6 +273,10 @@
     {
      "speaker": "shuiyong",
      "text": "箱子都搬进池了，\n大人。"
+    },
+    {
+     "speaker": "wo",
+     "text": "滩上空了。"
     },
     {
      "speaker": "lin_zexu",
@@ -277,6 +299,7 @@
     "xiangmin",
     "lin_zexu",
     "guan_tianpei",
+    "wo",
     "narrator"
    ],
    "lines": [
@@ -293,6 +316,10 @@
      "text": "英国兵船仍在口外，\n炮台不能撤防。"
     },
     {
+     "speaker": "wo",
+     "text": "那我们还守在这儿。"
+    },
+    {
      "speaker": "narrator",
      "text": "道光二十年四月，\n鸦片战争爆发。"
     }
@@ -305,6 +332,7 @@
     "narrator",
     "shuiyong",
     "guan_tianpei",
+    "wo",
     "lin_zexu"
    ],
    "lines": [
@@ -321,6 +349,14 @@
      "text": "吾今有死而已，\n尔等可去。"
     },
     {
+     "speaker": "wo",
+     "text": "提督，我不走。"
+    },
+    {
+     "speaker": "guan_tianpei",
+     "text": "走。\n把炮台上能带走的\n都带走。"
+    },
+    {
      "speaker": "lin_zexu",
      "text": "史书会记下：\n关提督力战殉国。"
     },
@@ -332,12 +368,13 @@
   },
   {
    "id": "dlg_ch00_act1_nanjing_outro",
-   "speaker": "narrator",
+   "speaker": "pottinger",
    "participants": [
-    "narrator",
     "pottinger",
     "qiying",
-    "lin_zexu"
+    "wo",
+    "lin_zexu",
+    "narrator"
    ],
    "lines": [
     {
@@ -346,7 +383,11 @@
     },
     {
      "speaker": "qiying",
-     "text": "此事，\n只能如此了。"
+     "text": "此事，只能如此了。"
+    },
+    {
+     "speaker": "wo",
+     "text": "签完字，\n我们就能回家了吗？"
     },
     {
      "speaker": "lin_zexu",
@@ -360,24 +401,29 @@
   },
   {
    "id": "dlg_dg01_intro",
-   "speaker": "narrator",
+   "speaker": "xiangmin",
    "participants": [
-    "narrator",
     "xiangmin",
-    "lin_zexu"
+    "wo",
+    "lin_zexu",
+    "narrator"
    ],
    "lines": [
     {
-     "speaker": "narrator",
-     "text": "租界暗巷，\n竹尖坑与铜锣。"
+     "speaker": "xiangmin",
+     "text": "巡捕刚过去。\n走巷子别踩响竹签。"
     },
     {
-     "speaker": "xiangmin",
-     "text": "巡捕刚过去，\n走巷子别踩响竹签。"
+     "speaker": "wo",
+     "text": "这巷子窄得\n只能一个人过。"
     },
     {
      "speaker": "lin_zexu",
-     "text": "用地形，\n别硬拼。"
+     "text": "用地形，别硬拼。"
+    },
+    {
+     "speaker": "narrator",
+     "text": "租界暗巷。"
     }
    ]
   },
@@ -386,6 +432,7 @@
    "speaker": "xiangmin",
    "participants": [
     "xiangmin",
+    "wo",
     "narrator"
    ],
    "lines": [
@@ -394,26 +441,35 @@
      "text": "巷子清静了，\n多谢。"
     },
     {
+     "speaker": "wo",
+     "text": "东西捡好了。"
+    },
+    {
      "speaker": "narrator",
-     "text": "捡起地上的物件，\n回长廊看看。"
+     "text": "回长廊看看。"
     }
    ]
   },
   {
    "id": "dlg_dg02_intro",
-   "speaker": "narrator",
+   "speaker": "taiping_bing",
    "participants": [
-    "narrator",
-    "taiping_bing"
+    "taiping_bing",
+    "wo",
+    "narrator"
    ],
    "lines": [
     {
-     "speaker": "narrator",
-     "text": "广州城外匪寨，\n寨门广场与高台。"
-    },
-    {
      "speaker": "taiping_bing",
      "text": "弩手在高台上，\n先绕开正面。"
+    },
+    {
+     "speaker": "wo",
+     "text": "寨门那边人更多。"
+    },
+    {
+     "speaker": "narrator",
+     "text": "广州城外匪寨。"
     }
    ]
   },
@@ -422,6 +478,7 @@
    "speaker": "taiping_bing",
    "participants": [
     "taiping_bing",
+    "wo",
     "narrator"
    ],
    "lines": [
@@ -430,26 +487,39 @@
      "text": "头目倒了，\n寨子散了。"
     },
     {
+     "speaker": "wo",
+     "text": "缴获都在这儿了。"
+    },
+    {
      "speaker": "narrator",
-     "text": "把缴获收好，\n回长廊复命。"
+     "text": "回长廊复命。"
     }
    ]
   },
   {
    "id": "dlg_dg03_intro",
-   "speaker": "narrator",
+   "speaker": "shuiyong",
    "participants": [
-    "narrator",
-    "shuiyong"
+    "shuiyong",
+    "wo",
+    "narrator"
    ],
    "lines": [
     {
-     "speaker": "narrator",
-     "text": "沪上码头，\n货栈与跳板。"
+     "speaker": "shuiyong",
+     "text": "跳板窄，\n当心被人堵住。"
+    },
+    {
+     "speaker": "wo",
+     "text": "货栈里堆的什么？"
     },
     {
      "speaker": "shuiyong",
-     "text": "跳板窄，\n当心被人堵住。"
+     "text": "烟。\n还没来得及上船。"
+    },
+    {
+     "speaker": "narrator",
+     "text": "沪上码头。"
     }
    ]
   },
@@ -458,6 +528,7 @@
    "speaker": "shuiyong",
    "participants": [
     "shuiyong",
+    "wo",
     "narrator"
    ],
    "lines": [
@@ -466,8 +537,12 @@
      "text": "码头安静了，\n这趟没白来。"
     },
     {
-     "speaker": "narrator",
+     "speaker": "wo",
      "text": "潮水正涨，\n该回去了。"
+    },
+    {
+     "speaker": "narrator",
+     "text": "收队。"
     }
    ]
   },
@@ -478,7 +553,8 @@
     "narrator",
     "hong_xiuquan",
     "yang_xiuqing",
-    "taiping_bing"
+    "taiping_bing",
+    "wo"
    ],
    "lines": [
     {
@@ -495,7 +571,15 @@
     },
     {
      "speaker": "taiping_bing",
-     "text": "锄头、刀矛都拿上，\n跟清军拼了！",
+     "text": "锄头、刀矛都拿上，\n跟清军拼了！"
+    },
+    {
+     "speaker": "wo",
+     "text": "我也去。"
+    },
+    {
+     "speaker": "yang_xiuqing",
+     "text": "走左翼。\n别让他们结成阵。",
      "action": {
       "type": "bgm",
       "value": "bgm_battle"
@@ -505,25 +589,26 @@
   },
   {
    "id": "dlg_ch00_act2_jintian_outro",
-   "speaker": "narrator",
+   "speaker": "taiping_bing",
    "participants": [
-    "narrator",
+    "taiping_bing",
+    "wo",
     "hong_xiuquan",
     "yang_xiuqing",
-    "taiping_bing"
+    "narrator"
    ],
    "lines": [
     {
-     "speaker": "narrator",
-     "text": "金田村的清军退了，\n太平军趁势北上。"
+     "speaker": "taiping_bing",
+     "text": "清军退了！"
+    },
+    {
+     "speaker": "wo",
+     "text": "我们站住了。"
     },
     {
      "speaker": "hong_xiuquan",
      "text": "两年之后进南京，\n改名叫天京。"
-    },
-    {
-     "speaker": "taiping_bing",
-     "text": "从两万人打到几十万，\n只用了两年。"
     },
     {
      "speaker": "yang_xiuqing",
@@ -544,8 +629,9 @@
    "speaker": "narrator",
    "participants": [
     "narrator",
-    "hong_xiuquan",
     "yang_xiuqing",
+    "hong_xiuquan",
+    "wo",
     "taiping_bing"
    ],
    "lines": [
@@ -562,16 +648,16 @@
      "text": "天无二日。\n这江山姓洪。"
     },
     {
+     "speaker": "wo",
+     "text": "天王要动东王？\n可东殿的兵……"
+    },
+    {
      "speaker": "yang_xiuqing",
      "text": "那就看天王府的兵，\n拦不拦得住。"
     },
     {
      "speaker": "taiping_bing",
-     "text": "东殿的人马，\n已经把宫门围了！"
-    },
-    {
-     "speaker": "narrator",
-     "text": "兄弟刀兵相向，\n太平军第一次\n自己杀自己。",
+     "text": "东殿的人马，\n已经把宫门围了！",
      "action": {
       "type": "bgm",
       "value": "bgm_battle"
@@ -581,17 +667,21 @@
   },
   {
    "id": "dlg_ch00_act2_dongwang_outro",
-   "speaker": "narrator",
+   "speaker": "taiping_bing",
    "participants": [
-    "narrator",
+    "taiping_bing",
+    "wo",
     "hong_xiuquan",
-    "yang_xiuqing",
-    "taiping_bing"
+    "narrator"
    ],
    "lines": [
     {
-     "speaker": "narrator",
-     "text": "东王带伤突围，\n退回东王府。"
+     "speaker": "taiping_bing",
+     "text": "东王带伤突围，\n退回东王府了。"
+    },
+    {
+     "speaker": "wo",
+     "text": "追吗？"
     },
     {
      "speaker": "hong_xiuquan",
@@ -613,6 +703,7 @@
    "participants": [
     "narrator",
     "wei_changhui",
+    "wo",
     "yang_xiuqing",
     "taiping_bing"
    ],
@@ -626,6 +717,14 @@
      "text": "奉天王密诏，\n今夜围东王府。"
     },
     {
+     "speaker": "wo",
+     "text": "诏书上写的什么？"
+    },
+    {
+     "speaker": "wei_changhui",
+     "text": "写的不是你该问的。\n跟紧我。"
+    },
+    {
      "speaker": "yang_xiuqing",
      "text": "韦昌辉！\n你敢动东殿？"
     },
@@ -635,11 +734,7 @@
     },
     {
      "speaker": "taiping_bing",
-     "text": "都是自家兄弟，\n何必走到这一步。"
-    },
-    {
-     "speaker": "narrator",
-     "text": "东王府内外，\n刀光映着宫墙。",
+     "text": "都是自家兄弟，\n何必走到这一步。",
      "action": {
       "type": "bgm",
       "value": "bgm_battle"
@@ -653,7 +748,7 @@
    "participants": [
     "narrator",
     "wei_changhui",
-    "yang_xiuqing",
+    "wo",
     "taiping_bing"
    ],
    "lines": [
@@ -666,8 +761,8 @@
      "text": "东殿余党，\n一个不留。"
     },
     {
-     "speaker": "narrator",
-     "text": "这一夜起，\n天京杀了两个月，\n两万余人。"
+     "speaker": "wo",
+     "text": "街上到处是尸首。\n我们杀的是自己人。"
     },
     {
      "speaker": "taiping_bing",
@@ -676,6 +771,10 @@
       "type": "knowledge",
       "item": "kc_1856_intrigue"
      }
+    },
+    {
+     "speaker": "narrator",
+     "text": "这一夜起，\n天京杀了两个月，\n两万余人。"
     }
    ]
   },
@@ -687,6 +786,7 @@
     "hong_xiuquan",
     "wei_changhui",
     "shi_dakai",
+    "wo",
     "taiping_bing"
    ],
    "lines": [
@@ -707,11 +807,11 @@
      "text": "我回京才几个月，\n也险些死在你手里。"
     },
     {
-     "speaker": "taiping_bing",
-     "text": "北王的兵，\n把宫门堵了！"
+     "speaker": "wo",
+     "text": "宫门被北王的兵\n堵死了。"
     },
     {
-     "speaker": "narrator",
+     "speaker": "taiping_bing",
      "text": "天王府前，\n又是一场自己人的仗。",
      "action": {
       "type": "bgm",
@@ -726,7 +826,8 @@
    "participants": [
     "narrator",
     "shi_dakai",
-    "hong_xiuquan"
+    "hong_xiuquan",
+    "wo"
    ],
    "lines": [
     {
@@ -742,6 +843,10 @@
      "text": "东王、北王、翼王，\n还剩几个兄弟。"
     },
     {
+     "speaker": "wo",
+     "text": "我们流的血，\n流的也是清朝的血吗？"
+    },
+    {
      "speaker": "narrator",
      "text": "天京事变，\n太平军元气大伤。"
     }
@@ -752,14 +857,15 @@
    "speaker": "narrator",
    "participants": [
     "narrator",
-    "li_xiucheng",
     "zeng_guofan",
+    "li_xiucheng",
+    "wo",
     "taiping_bing"
    ],
    "lines": [
     {
      "speaker": "narrator",
-     "text": "同治三年六月，\n湘军围城两年。"
+     "text": "同治三年六月，\n湘军与洋枪队围城两年。"
     },
     {
      "speaker": "zeng_guofan",
@@ -770,8 +876,8 @@
      "text": "城里没粮了，\n只剩最后一口气。"
     },
     {
-     "speaker": "narrator",
-     "text": "英制洋枪队在城下，\n与湘军并肩列阵。"
+     "speaker": "wo",
+     "text": "树皮都啃光了。"
     },
     {
      "speaker": "taiping_bing",
@@ -789,8 +895,8 @@
    "participants": [
     "narrator",
     "li_xiucheng",
-    "zeng_guofan",
-    "taiping_bing"
+    "wo",
+    "zeng_guofan"
    ],
    "lines": [
     {
@@ -802,16 +908,20 @@
      "text": "我把幼主送出去了，\n剩下的我来担。"
     },
     {
-     "speaker": "zeng_guofan",
-     "text": "十四年，江南白骨。\n这笔账记在谁头上？"
+     "speaker": "wo",
+     "text": "忠王，\n我们还能去哪儿？"
     },
     {
-     "speaker": "narrator",
-     "text": "农民能揭竿，\n却建不起新朝廷。",
+     "speaker": "zeng_guofan",
+     "text": "十四年，江南白骨。\n这笔账记在谁头上？",
      "action": {
       "type": "knowledge",
       "item": "kc_1864_tianjing_fall"
      }
+    },
+    {
+     "speaker": "narrator",
+     "text": "农民能揭竿，\n却建不起新朝廷。"
     }
    ]
   },
@@ -822,12 +932,13 @@
     "narrator",
     "yixin",
     "woren",
-    "li_hongzhang"
+    "li_hongzhang",
+    "wo"
    ],
    "lines": [
     {
      "speaker": "narrator",
-     "text": "咸丰十一年，\n总理各国事务衙门\n在东堂子胡同设下。"
+     "text": "咸丰十一年，\n总理各国事务衙门开张。"
     },
     {
      "speaker": "yixin",
@@ -839,21 +950,30 @@
     },
     {
      "speaker": "li_hongzhang",
-     "text": "师夷长技以制夷。\n先学造船，\n再谈别的。"
+     "text": "师夷长技以制夷。\n先学造船，再谈别的。"
+    },
+    {
+     "speaker": "wo",
+     "text": "大人，洋人的炮\n真那么厉害？"
     }
    ]
   },
   {
    "id": "dlg_ch00_act3_intro_outro",
-   "speaker": "narrator",
+   "speaker": "li_hongzhang",
    "participants": [
-    "narrator",
-    "li_hongzhang"
+    "li_hongzhang",
+    "wo",
+    "narrator"
    ],
    "lines": [
     {
      "speaker": "li_hongzhang",
      "text": "江南制造总局，\n机器已经装船。"
+    },
+    {
+     "speaker": "wo",
+     "text": "那铁家伙\n能造出炮来？"
     },
     {
      "speaker": "narrator",
@@ -867,7 +987,8 @@
    "participants": [
     "narrator",
     "li_hongzhang",
-    "gongjiang"
+    "gongjiang",
+    "wo"
    ],
    "lines": [
     {
@@ -881,21 +1002,34 @@
     {
      "speaker": "gongjiang",
      "text": "洋匠说，\n照着图样做，\n不许改分毫。"
+    },
+    {
+     "speaker": "wo",
+     "text": "改一改会怎样？"
+    },
+    {
+     "speaker": "gongjiang",
+     "text": "他说，\n改了就没人敢用。"
     }
    ]
   },
   {
    "id": "dlg_ch00_act3_jiangnan_outro",
-   "speaker": "narrator",
+   "speaker": "gongjiang",
    "participants": [
-    "narrator",
     "gongjiang",
-    "li_hongzhang"
+    "wo",
+    "li_hongzhang",
+    "narrator"
    ],
    "lines": [
     {
      "speaker": "gongjiang",
      "text": "头一批枪出来了。\n可钢材、机器，\n还是买的。"
+    },
+    {
+     "speaker": "wo",
+     "text": "我们造得出枪，\n造不出钢。"
     },
     {
      "speaker": "li_hongzhang",
@@ -912,14 +1046,15 @@
    "speaker": "narrator",
    "participants": [
     "narrator",
-    "deng_shichang",
     "jp_captain",
+    "deng_shichang",
+    "wo",
     "li_hongzhang"
    ],
    "lines": [
     {
      "speaker": "narrator",
-     "text": "光绪二十年八月十八，\n黄海大东沟。\n致远舰，迎上了吉野号。"
+     "text": "光绪二十年八月十八，\n黄海大东沟。"
     },
     {
      "speaker": "jp_captain",
@@ -930,6 +1065,14 @@
      "text": "炮打不穿它，\n就用舰艏撞。\n致远轮不到后退。"
     },
     {
+     "speaker": "wo",
+     "text": "邓管带，\n锅炉已经超压了！"
+    },
+    {
+     "speaker": "deng_shichang",
+     "text": "够了。\n全速。"
+    },
+    {
      "speaker": "li_hongzhang",
      "text": "守住队形。\n舰在，国门才在。"
     }
@@ -937,23 +1080,36 @@
   },
   {
    "id": "dlg_ch00_act3_jiawu_outro",
-   "speaker": "narrator",
+   "speaker": "wo",
    "participants": [
-    "narrator",
-    "deng_shichang"
+    "wo",
+    "deng_shichang",
+    "narrator"
    ],
    "lines": [
     {
-     "speaker": "narrator",
-     "text": "致远撞进吉野舷侧，\n舰艏卷成一团铁。\n大东沟的海面烧了半边。"
+     "speaker": "wo",
+     "text": "管带，舰艏卷成一团铁，\n舵失灵了！"
+    },
+    {
+     "speaker": "deng_shichang",
+     "text": "弟兄们，跳海。\n把救生圈\n留给伤员。"
+    },
+    {
+     "speaker": "wo",
+     "text": "我不跳。"
+    },
+    {
+     "speaker": "deng_shichang",
+     "text": "这是命令。"
     },
     {
      "speaker": "narrator",
-     "text": "致远沉了，全舰二百余人无一生还。\n吉野带伤退走，\n北洋五舰沉没。"
+     "text": "致远沉没，\n全舰二百余人无一生还。\n次年北洋全军覆没。"
     },
     {
-     "speaker": "narrator",
-     "text": "此后退守威海卫，次年二月全军覆没。\n三十年洋务，\n打不过一个岛国。"
+     "speaker": "wo",
+     "text": "三十年洋务，\n打不过一个岛国。"
     }
    ]
   },
@@ -962,7 +1118,8 @@
    "speaker": "narrator",
    "participants": [
     "narrator",
-    "li_hongzhang"
+    "li_hongzhang",
+    "wo"
    ],
    "lines": [
     {
@@ -974,6 +1131,14 @@
      "text": "赔两亿两白银，\n割台湾、澎湖、辽东。"
     },
     {
+     "speaker": "wo",
+     "text": "李中堂，\n这字不能签。"
+    },
+    {
+     "speaker": "li_hongzhang",
+     "text": "我知道。"
+    },
+    {
      "speaker": "narrator",
      "text": "笔放在纸上，\n屋里只有风声。"
     }
@@ -981,15 +1146,20 @@
   },
   {
    "id": "dlg_ch00_act3_maguan_outro",
-   "speaker": "narrator",
+   "speaker": "li_hongzhang",
    "participants": [
-    "narrator",
-    "li_hongzhang"
+    "li_hongzhang",
+    "wo",
+    "narrator"
    ],
    "lines": [
     {
      "speaker": "li_hongzhang",
      "text": "签了是卖国。\n不签，京城就没了。"
+    },
+    {
+     "speaker": "wo",
+     "text": "那台湾呢？"
     },
     {
      "speaker": "narrator",
@@ -1003,7 +1173,8 @@
    "participants": [
     "narrator",
     "kang_youwei",
-    "liang_qichao"
+    "liang_qichao",
+    "wo"
    ],
    "lines": [
     {
@@ -1017,16 +1188,21 @@
     {
      "speaker": "liang_qichao",
      "text": "上书请愿：\n拒和、迁都、变法。"
+    },
+    {
+     "speaker": "wo",
+     "text": "举人也上街了？\n那我们呢？"
     }
    ]
   },
   {
    "id": "dlg_ch00_act4_intro_outro",
-   "speaker": "narrator",
+   "speaker": "liang_qichao",
    "participants": [
-    "narrator",
     "liang_qichao",
-    "kang_youwei"
+    "kang_youwei",
+    "wo",
+    "narrator"
    ],
    "lines": [
     {
@@ -1036,6 +1212,10 @@
     {
      "speaker": "kang_youwei",
      "text": "那就再递。\n递到有人听为止。"
+    },
+    {
+     "speaker": "wo",
+     "text": "街上都在传，\n说朝廷要变了。"
     },
     {
      "speaker": "narrator",
@@ -1050,7 +1230,8 @@
     "narrator",
     "guangxu",
     "kang_youwei",
-    "cixi"
+    "cixi",
+    "wo"
    ],
    "lines": [
     {
@@ -1068,16 +1249,21 @@
     {
      "speaker": "cixi",
      "text": "祖宗的家法，\n说改就改？"
+    },
+    {
+     "speaker": "wo",
+     "text": "诏书一天一道，\n旧衙门全慌了。"
     }
    ]
   },
   {
    "id": "dlg_ch00_act4_bianfa_outro",
-   "speaker": "narrator",
+   "speaker": "guangxu",
    "participants": [
-    "narrator",
     "guangxu",
-    "cixi"
+    "cixi",
+    "wo",
+    "narrator"
    ],
    "lines": [
     {
@@ -1087,6 +1273,10 @@
     {
      "speaker": "cixi",
      "text": "皇帝病了。\n政事由我垂帘。"
+    },
+    {
+     "speaker": "wo",
+     "text": "宫里传出消息，\n说是太后回銮。"
     },
     {
      "speaker": "narrator",
@@ -1100,7 +1290,8 @@
    "participants": [
     "narrator",
     "liang_qichao",
-    "tan_sitong"
+    "tan_sitong",
+    "wo"
    ],
    "lines": [
     {
@@ -1114,20 +1305,33 @@
     {
      "speaker": "tan_sitong",
      "text": "你们走。\n总要有人留下来流血。"
+    },
+    {
+     "speaker": "wo",
+     "text": "先生，\n后门还能走。"
+    },
+    {
+     "speaker": "tan_sitong",
+     "text": "你带他们走。"
     }
    ]
   },
   {
    "id": "dlg_ch00_act4_coup_outro",
-   "speaker": "narrator",
+   "speaker": "tan_sitong",
    "participants": [
-    "narrator",
-    "tan_sitong"
+    "tan_sitong",
+    "wo",
+    "narrator"
    ],
    "lines": [
     {
      "speaker": "tan_sitong",
      "text": "各国变法，\n无不从流血而成。"
+    },
+    {
+     "speaker": "wo",
+     "text": "先生……"
     },
     {
      "speaker": "narrator",
@@ -1141,7 +1345,8 @@
    "participants": [
     "narrator",
     "cixi",
-    "tan_sitong"
+    "tan_sitong",
+    "wo"
    ],
    "lines": [
     {
@@ -1155,15 +1360,24 @@
     {
      "speaker": "tan_sitong",
      "text": "有心杀贼，\n无力回天。"
+    },
+    {
+     "speaker": "wo",
+     "text": "先生，\n写一个字就能活。"
+    },
+    {
+     "speaker": "tan_sitong",
+     "text": "那两个字，\n写不出来。"
     }
    ]
   },
   {
    "id": "dlg_ch00_act4_liujunzi_outro",
-   "speaker": "narrator",
+   "speaker": "tan_sitong",
    "participants": [
-    "narrator",
-    "tan_sitong"
+    "tan_sitong",
+    "wo",
+    "narrator"
    ],
    "lines": [
     {
@@ -1171,8 +1385,12 @@
      "text": "死得其所，\n快哉快哉。"
     },
     {
+     "speaker": "wo",
+     "text": "我记住了。"
+    },
+    {
      "speaker": "narrator",
-     "text": "戊戌六君子\n死于菜市口。\n变法只活了一百零三天。"
+     "text": "戊戌六君子死于菜市口。\n变法只活了一百零三天。"
     }
    ]
   },
@@ -1182,7 +1400,8 @@
    "participants": [
     "narrator",
     "xinhai_bing",
-    "li_yuanhong"
+    "li_yuanhong",
+    "wo"
    ],
    "lines": [
     {
@@ -1200,16 +1419,21 @@
     {
      "speaker": "xinhai_bing",
      "text": "不反，\n明天就轮到我们死。"
+    },
+    {
+     "speaker": "wo",
+     "text": "楚望台的炮，\n是我们的人。"
     }
    ]
   },
   {
    "id": "dlg_ch00_act5_intro_outro",
-   "speaker": "narrator",
+   "speaker": "xinhai_bing",
    "participants": [
-    "narrator",
     "xinhai_bing",
-    "li_yuanhong"
+    "wo",
+    "li_yuanhong",
+    "narrator"
    ],
    "lines": [
     {
@@ -1217,12 +1441,16 @@
      "text": "总督衙门拿下了。\n城里都挂了白旗。"
     },
     {
+     "speaker": "wo",
+     "text": "一夜之间。"
+    },
+    {
      "speaker": "li_yuanhong",
      "text": "既然走到这一步，\n我来当这个都督。"
     },
     {
      "speaker": "narrator",
-     "text": "一夜之间，\n十三省响应。"
+     "text": "十三省响应。"
     }
    ]
   },
@@ -1231,7 +1459,8 @@
    "speaker": "narrator",
    "participants": [
     "narrator",
-    "sun_zhongshan"
+    "sun_zhongshan",
+    "wo"
    ],
    "lines": [
     {
@@ -1241,20 +1470,29 @@
     {
      "speaker": "sun_zhongshan",
      "text": "中华民国，\n今天成立。"
+    },
+    {
+     "speaker": "wo",
+     "text": "我们……\n不再有皇上了？"
     }
    ]
   },
   {
    "id": "dlg_ch00_act5_nanjing_outro",
-   "speaker": "narrator",
+   "speaker": "sun_zhongshan",
    "participants": [
-    "narrator",
-    "sun_zhongshan"
+    "sun_zhongshan",
+    "wo",
+    "narrator"
    ],
    "lines": [
     {
      "speaker": "sun_zhongshan",
      "text": "临时约法：\n主权属于国民全体。"
+    },
+    {
+     "speaker": "wo",
+     "text": "纸上的东西，\n有人守吗？"
     },
     {
      "speaker": "narrator",
@@ -1269,7 +1507,8 @@
     "narrator",
     "yuan_shikai",
     "longyu",
-    "sun_zhongshan"
+    "sun_zhongshan",
+    "wo"
    ],
    "lines": [
     {
@@ -1287,6 +1526,10 @@
     {
      "speaker": "sun_zhongshan",
      "text": "只要帝制终结，\n总统之位可让。"
+    },
+    {
+     "speaker": "wo",
+     "text": "让给他？\n那我们流的血呢？"
     }
    ]
   },
@@ -1296,6 +1539,7 @@
    "participants": [
     "narrator",
     "longyu",
+    "wo",
     "sun_zhongshan"
    ],
    "lines": [
@@ -1306,6 +1550,10 @@
     {
      "speaker": "longyu",
      "text": "朕……准。\n诏书已下。"
+    },
+    {
+     "speaker": "wo",
+     "text": "完了？"
     },
     {
      "speaker": "narrator",

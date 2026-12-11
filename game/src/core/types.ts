@@ -417,7 +417,63 @@ export interface AiParams {
    * 光环增益（郭富准将这类「指挥官」单位）：身边 radius 内的友军攻击力 +atk_pct%。
    * 只有存活的光环持有者才生效，死了立刻失效 —— 先打指挥官是有回报的打法。
    */
-  aura?: { radius: number; atk_pct: number };
+  aura?: { radius: number; atk_pct: number; def_pct?: number };
+  /**
+   * 行为原型（v4.0）。缺省按 tier 走老行为：近战贴脸挥砍 / 远程站桩射击。
+   *
+   *   - `shield` 盾兵：正面来的伤害大幅减免，要绕到背后或用重击破盾；
+   *   - `bomber` 爆破手：贴身后长前摇自爆，前摇期间被打断就哑火；
+   *   - `sniper` 狙击手：超长前摇 + 红线预警，单发高伤；
+   *   - `banner` 旗手：不打人，但给周围友军攻防双光环，必须先杀。
+   *
+   * 判据只看这个字段，不看 id —— 换一套贴图不用改代码。
+   */
+  behavior?: 'shield' | 'bomber' | 'sniper' | 'banner';
+  /** 盾兵：盾牌能正面挡几下（缺省 5），挡完碎盾并硬直 */
+  shield_charges?: number;
+  /** 爆破手：引信时长（ms，缺省 900）与爆炸半径（px，缺省 44） */
+  fuse_ms?: number;
+  explode_radius?: number;
+  /** 狙击手：单发伤害倍率（缺省 2.2） */
+  snipe_mult?: number;
+}
+
+/**
+ * Boss 招式种类（v4.0）。语义与默认参数见 `core/bossMoves.ts`。
+ * 旧数据里的 `broadside / landing_boat / ram` 由 `resolveBossMove()` 映射，
+ * 所以 `boss_phases[].attacks` 的类型仍然是 `string[]`。
+ */
+export type BossMoveKind =
+  | 'volley'
+  | 'line'
+  | 'ring'
+  | 'rain'
+  | 'salvo'
+  | 'summon'
+  | 'charge'
+  | 'enrage'
+  | 'snipe';
+
+/** 某个 Boss 对某一招的参数覆盖（enemies/*.json → boss_moves） */
+export interface BossMoveDef {
+  /** 招式显示名，播报在战斗字幕上。不写就用通用名 */
+  name?: string;
+  /** 发数（弹幕 / 落弹 / 援兵数量） */
+  count?: number;
+  /** 扇面角度（volley / rain） */
+  spread_deg?: number;
+  /** 伤害倍率，缺省 1 */
+  dmg_mult?: number;
+}
+
+/** Boss 的战场台词（enemies/*.json → barks） */
+export interface EnemyBarks {
+  /** 登场 */
+  enter?: string;
+  /** 每次转阶段各一句，下标 = 阶段号（0 是第一阶段，一般留空） */
+  phase?: string[];
+  /** 倒下 */
+  death?: string;
 }
 
 export interface BossPhase {
@@ -461,6 +517,13 @@ export interface EnemyDef {
    * 文案也在数据里，`{hp}` 会被替换成角色当前最大生命值。
    */
   final_strike?: FinalStrikeDef;
+  /**
+   * 招式参数覆盖（v4.0）：键是 `boss_phases[].attacks` 里的**原始写法**，
+   * 值是这一招的名字与数值。不写就全走 `core/bossMoves.ts` 的默认值。
+   */
+  boss_moves?: Record<string, BossMoveDef>;
+  /** 战场台词（登场 / 转阶段 / 倒下）。见 `EnemyBarks` */
+  barks?: EnemyBarks;
 }
 
 /** 半血必杀的参数（enemies/*.json → final_strike） */
@@ -820,6 +883,20 @@ export interface PlayerStats {
   def: number;
 }
 
+/** 抉择对下一场战斗的修正（v4.0） */
+export interface BattleModifier {
+  /** 敌人数量倍率（1.3 = 多三成） */
+  enemy_count_mult?: number;
+  /** 敌人血量倍率 */
+  enemy_hp_mult?: number;
+  /** 我方攻击修正（百分比，+20 = 攻击 +20%） */
+  player_atk_pct?: number;
+  /** 我方防御修正（百分比） */
+  player_def_pct?: number;
+  /** 开战时的一行提示，让玩家看见「上次那个选择」的代价 */
+  note?: string;
+}
+
 export interface SaveData {
   version: number;
   created: string;
@@ -862,6 +939,20 @@ export interface SaveData {
   skills: string[];
   knowledge: string[];
   quiz: Record<string, { best: number; passed: boolean }>;
+  /**
+   * 抉择留下的后果（v4.0）。
+   *
+   * 整改前 4 个抉择节点的「后果」只是一段说明文字，选哪个都不改任何东西，
+   * 南京条约那个更是只有一个选项能点。现在选项可以挂真实后果：
+   * 知识点立刻发、下一场战斗的敌我修正进这里排队，下一场战斗开打时兑现并清空。
+   * **不写 `progress.dynasty`**：阵营血条的唯一真值是 `core/factionHealth.ts` 的配置推导。
+   */
+  choice_effects?: {
+    /** 待兑现的下一场战斗修正 */
+    pending?: BattleModifier;
+    /** 已经做过的抉择（节点 id → 选项下标），保证重进节点不会重复生效 */
+    made?: Record<string, number>;
+  };
   /** 各副本的刷取进度与保底计数 */
   dungeons: Record<string, DungeonState>;
   achievements: string[];

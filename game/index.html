@@ -400,6 +400,11 @@
           <div id="dom-hud-level" style="position:absolute;left:20%;bottom:3px;color:#C2BCD1;font:13px/1 sans-serif;display:none;"></div>
           <div id="dom-hud-weapon" style="position:absolute;right:6px;bottom:3px;color:#F2EDE4;font:13px/1 sans-serif;display:none;"></div>
           <div id="dom-toast" style="position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);background:rgba(13,11,20,.9);color:#F2EDE4;font:18px/1.4 sans-serif;padding:3px 8px;display:none;white-space:nowrap;"></div>
+          <!-- 战斗字幕（v4.0）：角色台词专用层，金色说话人 + 白字台词，和系统 toast 分开 -->
+          <div id="dom-bark" style="position:absolute;left:50%;top:22%;transform:translate(-50%,-50%);max-width:78%;background:rgba(13,11,20,.82);border-left:3px solid #F0C419;padding:3px 8px;display:none;text-align:left;">
+            <span id="dom-bark-name" style="color:#F0C419;font:12px/1.3 sans-serif;"></span>
+            <span id="dom-bark-text" style="color:#F2EDE4;font:13px/1.45 sans-serif;"></span>
+          </div>
           <!-- 自动存档的小字提示：只在写盘后闪 1.6 秒，位置避开右上角「暂停/背包」与下方战斗键 -->
           <div id="dom-autosave" data-dom-ui-persist="1" style="position:absolute;right:1.5%;top:8%;display:none;background:rgba(13,11,20,.85);color:#948DAB;font:10px/1.2 sans-serif;padding:2px 5px;white-space:nowrap;"></div>
           <div id="dom-float" style="display:none;position:absolute;background:#241F35;color:#FFE08A;font:12px sans-serif;padding:2px 6px;transform:translate(-50%,-100%);white-space:nowrap;"></div>

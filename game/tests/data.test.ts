@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTROL_HIT_PAD, CONTROL_LAYOUT, FIELD_H, SUNNY_PROPS, TILE, VIEW_H, VIEW_W } from '../src/core/constants';
+import { BOSS_MOVE_KINDS } from '../src/core/bossMoves';
 
 // vitest 的工作目录就是工程根目录；用 process.cwd() 而不是 __dirname，
 // 以免在 ESM 下没有 __dirname 而报错。
@@ -355,7 +356,13 @@ describe('节点引用', () => {
 
 describe('敌人数据', () => {
   it('Boss 的阶段区间连续覆盖 100%—0%，且招式名合法', () => {
-    const valid = new Set(['broadside', 'landing_boat', 'ram']);
+    // v4.0：招式种类扩到 8 种（core/bossMoves.ts），旧写法仍兼容
+    const valid = new Set<string>([
+      ...BOSS_MOVE_KINDS,
+      'broadside',
+      'landing_boat',
+      'ram',
+    ]);
     for (const e of enemies) {
       if (!e.boss_phases) continue;
       const phases = [...e.boss_phases].sort((a, b) => b.hp_pct[0] - a.hp_pct[0]);

@@ -6,14 +6,14 @@
 import Phaser from 'phaser';
 import { DEPTH, HUD_H, PALETTE, VIEW_H, VIEW_W } from '../core/constants';
 import { InputSystem } from '../systems/InputSystem';
-import { EV, bus, emitOpenWeaponBag, getCannonVisible, getControlsVisible, getHudVisible, getSceneLabel, getWeaponBagVisible, setControlsVisible, type HudPayload, type SceneLabelPayload, type ToastPayload } from '../core/EventBus';
+import { EV, bus, emitOpenWeaponBag, getCannonVisible, getControlsVisible, getHudVisible, getSceneLabel, getWeaponBagVisible, setControlsVisible, type BarkPayload, type HudPayload, type SceneLabelPayload, type ToastPayload } from '../core/EventBus';
 import { DYNASTY_MAX } from '../core/cannon';
 import { TAIPING_MAX, TAIPING_NAME } from '../core/taiping';
 import { FONT_UI } from '../gfx/TextStyle';
 import { audio } from '../systems/AudioKit';
 import { bgm } from '../systems/Bgm';
 import { flushPersist, getSave, persist } from './BootScene';
-import { hideDialogue, hideFloat, hideOverlay, hidePauseScreen, scaleHudButtons, setHudDynasty, setHudLevel, setHudObjective, setHudScene, setHudTaiping, setHudVisible, setHudWeapon, showDialogue, showOverlay, showPauseScreen, showToast } from '../systems/DomUi';
+import { hideDialogue, hideFloat, hideOverlay, hidePauseScreen, scaleHudButtons, setHudDynasty, setHudLevel, setHudObjective, setHudScene, setHudTaiping, setHudVisible, setHudWeapon, showBark, showDialogue, showOverlay, showPauseScreen, showToast } from '../systems/DomUi';
 
 const BAR_X = 6;
 const BAR_W = 84;
@@ -265,6 +265,7 @@ export class UIScene extends Phaser.Scene {
 
     bus.on(EV.HUD, this.onHud, this);
     bus.on(EV.TOAST, this.onToast, this);
+    bus.on(EV.BARK, this.onBark, this);
     bus.on(EV.OBJECTIVE, this.onObjective, this);
     bus.on(EV.INPUT_ENABLE, this.onInputEnable, this);
     bus.on(EV.INTERACT_AVAILABLE, this.onInteractAvailable, this);
@@ -277,6 +278,7 @@ export class UIScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       bus.off(EV.HUD, this.onHud, this);
       bus.off(EV.TOAST, this.onToast, this);
+      bus.off(EV.BARK, this.onBark, this);
       bus.off(EV.OBJECTIVE, this.onObjective, this);
       bus.off(EV.INPUT_ENABLE, this.onInputEnable, this);
       bus.off(EV.INTERACT_AVAILABLE, this.onInteractAvailable, this);
@@ -379,6 +381,11 @@ export class UIScene extends Phaser.Scene {
   private onToast(p: ToastPayload): void {
     this.toastTimer = (p.ms ?? 1600) / 1000;
     showToast(p.text, p.ms ?? 1600);
+  }
+
+  /** 战斗字幕：角色台词走 DOM 字幕层，不占 toast 的位置 */
+  private onBark(p: BarkPayload): void {
+    showBark(p.speaker, p.text, p.ms ?? 2600);
   }
 
   private onInputEnable(v: boolean): void {
