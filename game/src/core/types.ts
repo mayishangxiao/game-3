@@ -76,7 +76,8 @@ export interface ActDef {
    */
   taiping_after?: number;
   /**
-   * 这一幕玩家用的兵种贴图（`UNIT_ART` 的键）。缺省是清军亲兵 `qing_officer`。
+   * 这一幕玩家用的兵种贴图（`UNIT_ART` 的键）。缺省 `taiping_soldier`（v4.3 起；
+   * 原来的 `qing_officer` 是写实画风，和这套 2 头身小人不是一路）。
    *
    * 太平天国三幕里玩家是太平军，红巾蓝号衣一眼看得出来；不改这一项的话，
    * 打天京事变时玩家会顶着一身清军号衣，和对面分不清。

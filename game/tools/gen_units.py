@@ -356,6 +356,51 @@ UNITS = {
         tassel=STAR,
         weapon="sabre",
     ),
+    # ------------------------------------------------------------------
+    # v4.3 后三幕玩家（洋务 / 戊戌 / 辛亥）
+    #
+    # 用户反馈「洋务运动以后操纵的人物不是小人」：这三幕原来不写 `player_unit`，
+    # 落到缺省的 `qing_officer` —— 那是甲方出图的写实白胡子官人，和第一、二幕
+    # 那套 2 头身小人不是一路。这里按同一副骨架各出一套，**号衣一律沿用玩家的
+    # 蓝衣 + 红边**（前两幕玩家就是这个配色，保持一眼认得出是「我」），只换帽子
+    # 与手里的家伙来区分时代。
+    #
+    # 同屏要分得开：第三幕对日军（靛蓝 + 军便帽）、第四幕对清军（绿营绿 / 湘军靛蓝）、
+    # 第五幕对清军 + 湖北新军（靛蓝 + 红缨帽 + 洋枪）——玩家这三套都不撞。
+    # ------------------------------------------------------------------
+    # 洋务运动（1861）：清朝这边的新式军人 —— 红缨帽 + 洋枪（洋务就是「师夷长技」）
+    "yangwu_xinjun": dict(
+        coat=BLUE,
+        coat_dark=INDIGO,
+        trim=RED,
+        trouser=PLUM_D,
+        hat="qing",
+        hat_color=INK,
+        tassel=STAR,
+        weapon="musket",
+    ),
+    # 戊戌变法（1898）：维新党人 —— 瓜皮帽 + 文明棍（士人打扮，不是兵）
+    "weixin_shi": dict(
+        coat=BLUE,
+        coat_dark=INDIGO,
+        trim=RED,
+        trouser=PLUM_D,
+        hat="cap",
+        hat_color=INK,
+        tassel=STAR,
+        weapon="cane",
+    ),
+    # 辛亥革命（1911）：革命党人 —— 剪辫后的短发（不戴帽）+ 洋枪
+    "geming_dangren": dict(
+        coat=BLUE,
+        coat_dark=INDIGO,
+        trim=RED,
+        trouser=PLUM_D,
+        hat="short",
+        hat_color=INK,
+        tassel=RED,
+        weapon="musket",
+    ),
 }
 
 
@@ -525,6 +570,14 @@ def draw_hat(cv: Canvas, c, front=True, back=False) -> None:
         rect(cv, 8, 2, 8, 3, c["hat_color"])
         rect(cv, 10, 1, 4, 1, c["hat_color"])
         rect(cv, 7, 5, 10, 1, c["tassel"])
+    elif kind == "short":
+        # 剪辫后的短发（辛亥革命党人）：不戴帽，贴着头皮一圈头发 + 两鬓
+        # 头的位置三视图共用（正面 x8..15 / 侧面 x9..15），所以坐标不用分视角。
+        rect(cv, 8, 4, 8, 3, c["hat_color"])
+        put(cv, 8, 7, c["hat_color"])
+        put(cv, 15, 7, c["hat_color"])
+        if back:
+            rect(cv, 8, 7, 8, 2, c["hat_color"])
     else:
         raise ValueError(kind)
 

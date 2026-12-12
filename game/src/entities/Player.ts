@@ -17,8 +17,12 @@ export interface PlayerConfig {
   weaponColor: number | null;
   scale?: number;
   /**
-   * 兵种贴图（`UNIT_ART` 的键）。缺省 `qing_officer`。
-   * 太平天国三幕传 `taiping_soldier`，玩家才是一身红巾号衣的太平军。
+   * 兵种贴图（`UNIT_ART` 的键）。缺省 `taiping_soldier`。
+   *
+   * v4.3 起缺省值从 `qing_officer` 改成 `taiping_soldier`：那张 `qing_officer` 是甲方
+   * 出图的写实白胡子官人，和这套 2 头身小人不是一路，落到它身上玩家就「不是小人」了
+   * （用户 2026-12-12 反馈）。五幕现在都在幕数据里写了 `player_unit`，
+   * 这个缺省只是兜底——**别把它改回 `qing_officer`**。
    */
   unit?: string;
 }
@@ -100,9 +104,9 @@ export class Player {
       legColor: PALETTE.plumDark,
       weaponColor: cfg.weaponColor,
       scale: cfg.scale ?? 1,
-      // 主角的兵种贴图由幕数据指定（缺省清军绿营兵，贴图 24×32 四朝向）；
+      // 主角的兵种贴图由幕数据指定（缺省太平军小人，贴图 24×32 四朝向）；
       // 贴图缺失时自动退回矩形小人
-      unit: cfg.unit ?? 'qing_officer',
+      unit: cfg.unit ?? 'taiping_soldier',
     });
     this.maxHp = 100;
     this.hp = 100;

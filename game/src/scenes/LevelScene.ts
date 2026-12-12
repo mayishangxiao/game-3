@@ -2946,7 +2946,7 @@ export class LevelScene extends Phaser.Scene {
         {
           bodyColor: PALETTE.greenDark,
           weaponColor: PALETTE.greyLight,
-          // 太平天国三幕玩家是太平军：幕数据里写 `player_unit`，别在场景里按 act id 写死
+          // 五幕玩家各穿各的：幕数据里写 `player_unit`，别在场景里按 act id 写死
           unit: this.act?.player_unit,
         },
         weapon,

@@ -719,6 +719,14 @@ export const UNIT_ART: Record<string, string> = {
   taiping_soldier: `${ART_ROOT}/units/taiping_soldier`,
   taiping_dongwang: `${ART_ROOT}/units/taiping_dongwang`,
   taiping_beiwang: `${ART_ROOT}/units/taiping_beiwang`,
+  // v4.3：后三幕玩家（洋务 / 戊戌 / 辛亥）。这三幕原来不写 `player_unit`，
+  // 落到缺省的 `qing_officer` —— 那是甲方出图的写实白胡子官人，和前两幕那套
+  // 2 头身小人不是一路（用户反馈「洋务运动以后操纵的人物不是小人」）。
+  // 三套都走 `tools/gen_units.py` 的同一副骨架，蓝衣红边与前两幕玩家一致，
+  // 只换帽子与兵器区分时代：红缨帽 + 洋枪 / 瓜皮帽 + 文明棍 / 剪辫短发 + 洋枪。
+  yangwu_xinjun: `${ART_ROOT}/units/yangwu_xinjun`,
+  weixin_shi: `${ART_ROOT}/units/weixin_shi`,
+  geming_dangren: `${ART_ROOT}/units/geming_dangren`,
 };
 
 /**
@@ -793,7 +801,7 @@ export function unitArtOf(enemyId: string): string {
     // 湖北新军统制、日军狙击手、匪寨火药手全穿英军红衣（`unitArt.test.ts` 只查「映射到的
     // 兵种存在」，不查「穿得对不对」，所以这一段必须靠阵营锁守住）。
     case 'en_boss_wuchang':
-      // 湖北新军：照搬湘军洋枪队的号衣（近代化的清军），别用玩家那身 `qing_officer`
+      // 湖北新军：照搬湘军洋枪队的号衣（近代化的清军），别用写实风格的 `qing_officer`
       return 'xiang_rifle';
     case 'en_jp_sniper':
       return 'jp_infantry';

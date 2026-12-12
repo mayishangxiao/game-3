@@ -232,23 +232,46 @@ describe('兵种小人贴图（v1.9.1）', () => {
     expect(unitArtOf('')).toBe('uk_infantry');
   });
 
-  it('每幕 `player_unit` 都指向一个真存在的兵种（v3.1）', () => {
+  it('五幕都写了 `player_unit`，且指向一个真存在的 2 头身小人（v4.3）', () => {
     // 玩家换皮是数据驱动的（`act.player_unit` → `PlayerConfig.unit`），写错一个字母
-    // 不会报错，只会在战斗里静默退回矩形小人。第一幕是 `qing_shuiyong`，
-    // 第二幕是 `taiping_soldier`；三/四/五幕不写，走缺省 `qing_officer`。
+    // 不会报错，只会在战斗里静默退回矩形小人。
+    //
+    // v4.3 之前只有前两幕写了 `player_unit`，后三幕走缺省 `qing_officer` —— 那是甲方
+    // 出图的写实白胡子官人，和这套 2 头身小人不是一路。用户 2026-12-12 反馈
+    // 「洋务运动以后操纵的人物不是小人」，于是后三幕各出一套同骨架小人，
+    // 缺省值也一并从 `qing_officer` 改成 `taiping_soldier`。
     const dir = join(PUBLIC, 'data', 'acts');
     const bad: string[] = [];
     const seen: string[] = [];
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
       const raw = JSON.parse(readFileSync(join(dir, file), 'utf8')) as { id?: string; player_unit?: string };
-      if (!raw.player_unit) continue;
+      if (!raw.player_unit) {
+        bad.push(`${file}: 没写 player_unit（会落到缺省皮）`);
+        continue;
+      }
       seen.push(`${raw.id}=${raw.player_unit}`);
       if (!(raw.player_unit in UNIT_ART)) bad.push(`${file}: ${raw.player_unit} 不在 UNIT_ART`);
       else for (const f of FACINGS) {
         if (!existsSync(join(ART_DIR, `${raw.player_unit}_${f}.png`))) bad.push(`${file}: 缺 ${raw.player_unit}_${f}.png`);
       }
+      // 写实画风的那张不许再给玩家用
+      if (raw.player_unit === 'qing_officer') bad.push(`${file}: 又穿回写实风格的 qing_officer`);
     }
     expect(bad).toEqual([]);
-    expect(seen.sort()).toEqual(['ch00_act1=qing_shuiyong', 'ch00_act2=taiping_soldier']);
+    expect(seen.sort()).toEqual([
+      'ch00_act1=qing_shuiyong',
+      'ch00_act2=taiping_soldier',
+      'ch00_act3=yangwu_xinjun',
+      'ch00_act4=weixin_shi',
+      'ch00_act5=geming_dangren',
+    ]);
+  });
+
+  it('玩家缺省皮不是写实风格的 `qing_officer`（v4.3）', () => {
+    // 缺省值是「幕数据忘了写 player_unit」时的兜底。指回 `qing_officer` 就等于
+    // 把用户报过的「操纵的人物不是小人」原样还回去。
+    const player = readFileSync(join(ROOT, 'src', 'entities', 'Player.ts'), 'utf8');
+    expect(player).toContain("unit: cfg.unit ?? 'taiping_soldier'");
+    expect(player).not.toContain("cfg.unit ?? 'qing_officer'");
   });
 });
