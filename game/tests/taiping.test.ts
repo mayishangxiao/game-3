@@ -304,3 +304,58 @@ describe('剧情资产：只剩三张事件卡，旧剧情文案不再出现', (
     }
   });
 });
+
+/* ==================== 结束动画只演一遍（v4.2） ==================== */
+
+/**
+ * 用户反馈「天京陷落结束动画显示了两边」。实机探针（`tools/_cdp/tianjing-fall.mjs`）
+ * 确认是**整段演了两遍**：战败链演完「城破演出 → 战报 → 这一战的账 → 李秀成」之后，
+ * 结算时的 `playNodeFactionDrop()` 又按 `taiping_after` 再演一遍，而且第二遍用的是
+ * 写死的「天京事变」文案、太平军血条再清零一次。
+ *
+ * 这层只锁源码接线（真机判据靠探针）：战败链要打标记、结算要认标记、
+ * 标记要随节点复位、文案回退不许写死事变、动了国运就要画清王朝那一行。
+ */
+describe('结束动画只演一遍（天京殉国）', () => {
+  const scene = readFileSync(join(ROOT, 'src', 'scenes', 'LevelScene.ts'), 'utf8');
+
+  it('战败链演完血条卡要打标记', () => {
+    expect(scene).toContain('this.factionDropFor = this.node?.id ?? null;');
+    // 标记必须打在 showFactionDrop 之前，否则等于没打
+    const mark = scene.indexOf('this.factionDropFor = this.node?.id ?? null;');
+    const show = scene.indexOf('this.showFactionDrop(', mark);
+    expect(show).toBeGreaterThan(mark);
+  });
+
+  it('结算时的血条演出要认这个标记，演过就直接跳过', () => {
+    expect(scene).toContain('if (this.node && this.factionDropFor === this.node.id) {');
+    const start = scene.indexOf('  private playNodeFactionDrop(next: () => void): void {');
+    const end = scene.indexOf('  private finishAct(): void {', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const body = scene.slice(start, end);
+    expect(body).toContain('this.factionDropFor === this.node.id');
+    // 必须先判标记再起演出，否则第二遍还是照演
+    expect(body.indexOf('this.factionDropFor === this.node.id')).toBeLessThan(
+      body.indexOf('this.startBreachCinematic('),
+    );
+  });
+
+  it('标记随节点复位（换节点 / 重试都要能再演一次）', () => {
+    expect(scene.match(/this\.factionDropFor = null;/g)?.length).toBe(2);
+  });
+
+  it('结算演出的文案回退读这一场自己的 breach_*，不许写死「天京事变」', () => {
+    expect(scene).toContain("breach_title: p.drop_cinema_title ?? p.breach_title ?? '天京事变'");
+    expect(scene).toContain("breach_line: p.drop_cinema_line ?? p.breach_line ?? '自相残杀'");
+    expect(scene).toContain("breach_note: p.drop_cinema_note ?? p.breach_note ?? '1856 年 9 月 · 天京'");
+  });
+
+  it('这一场动了国运（dynasty_delta）就要画清王朝那一行', () => {
+    const start = scene.indexOf('  private playNodeFactionDrop(next: () => void): void {');
+    const end = scene.indexOf('  private finishAct(): void {', start);
+    const body = scene.slice(start, end);
+    expect(body).toContain('if (typeof p.dynasty_delta === \'number\') {');
+    expect(body).toContain("label: '清王朝'");
+  });
+});

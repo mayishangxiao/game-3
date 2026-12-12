@@ -527,6 +527,16 @@ export class LevelScene extends Phaser.Scene {
   private outroPlayedFor: string | null = null;
   /** 已真正结算过的节点 id：多条完成路径撞在一起时只发一次奖励 */
   private settledNodeFor: string | null = null;
+  /**
+   * 已经播过「城破演出 + 血条卡」的节点 id（v4.2）。
+   *
+   * 天京殉国这类 `defeat_continues` 的节点有两条路都会走到血条演出：
+   * 战败链（`playDefeatSequence` → `runDefeatCards`）已经完整演过一遍，
+   * 结算时 `settleNode()` → `playNodeFactionDrop()` 又按 `taiping_after` 再演一遍。
+   * 实拍确认玩家会连看两遍城破动画，第二遍还是错的文案（「天京事变」）、
+   * 太平军血条再清零一次。这个标记让同一个节点只演一次。
+   */
+  private factionDropFor: string | null = null;
   /** 剧情关卡战败面板是否开着：开着时冻结世界更新，等玩家点「再试一次」 */
   private storyFailOpen = false;
 
@@ -793,6 +803,7 @@ export class LevelScene extends Phaser.Scene {
     this.introOpen = false;
     this.cannonCd = 0;
     this.defeated = false;
+    this.factionDropFor = null;
     this.storyFailOpen = false;
     this.finalStrikeStage = 'none';
     this.finalStrikeRunning = false;
@@ -1665,6 +1676,9 @@ export class LevelScene extends Phaser.Scene {
           rows.push({ label: TAIPING_NAME, before: taipingBefore, after: taipingAfter, color: PALETTE.red, max: TAIPING_MAX });
         }
         rows.push({ label: '清王朝', before: dynastyBefore, after: dynastyAfter, color: PALETTE.redBright, max: DYNASTY_MAX });
+        // 这一场的血条演出已经被战败链演完了：结算时的 `playNodeFactionDrop()` 不许再演第二遍
+        // （v4.2，用户反馈「天京陷落结束动画显示了两边」，实拍确认是整段播了两遍）
+        this.factionDropFor = this.node?.id ?? null;
         this.showFactionDrop(
           rows,
           { title: String(p.drop_note_title ?? '国运'), lines: (p.drop_note_lines as string[] | undefined) ?? ['每一次战败，都要在账本上记一笔。'] },
@@ -2631,6 +2645,8 @@ export class LevelScene extends Phaser.Scene {
     // 新场景（含同一节点重试）都从「还没念收尾台词」开始，收尾闸门只在本节点内生效。
     this.outroPlayedFor = null;
     this.settledNodeFor = null;
+    // 血条演出同理：重试 / 换节点都要从「还没演过」开始，否则第二次打就再也看不到那段演出
+    this.factionDropFor = null;
     // 换图是 await：模式必须在这个异步窗口之前切过去，否则让出的一帧里
     // updateWorld 仍会按上一幕的模式跑完成判定（护送 → 经营串幕的根因）。
     this.mode = ((node.params.mode as Mode) ?? 'explore') as Mode;
@@ -6850,6 +6866,12 @@ export class LevelScene extends Phaser.Scene {
       next();
       return;
     }
+    // 战败链（runDefeatCards）已经把这一场的城破演出 + 血条卡演完了，结算时不再演第二遍。
+    // 实拍确认：天京殉国打输时整段结束动画会连播两遍，第二遍还是错的文案。
+    if (this.node && this.factionDropFor === this.node.id) {
+      next();
+      return;
+    }
     const nodeDefs = this.act.nodes.map((id) => this.bundle.nodes.find((n) => n.id === id) ?? { params: {} });
     const before = taipingPresetAt(this.act, nodeDefs, this.nodeIndex - 1);
     const after = taipingPresetAt(this.act, nodeDefs, this.nodeIndex);
@@ -6863,15 +6885,33 @@ export class LevelScene extends Phaser.Scene {
     this.mode = 'cutscene';
     this.nodeBusy = true;
     setControlsVisible(false);
+    // 文案优先 `drop_cinema_*`（天京事变那几场自带），没有就回落到这一场自己的
+    // `breach_*` —— 写死「天京事变」的话，打赢天京殉国时演出的会是事变而不是陷落。
     this.startBreachCinematic(
       {
-        breach_title: p.drop_cinema_title ?? '天京事变',
-        breach_line: p.drop_cinema_line ?? '自相残杀',
-        breach_note: p.drop_cinema_note ?? '1856 年 9 月 · 天京',
+        breach_title: p.drop_cinema_title ?? p.breach_title ?? '天京事变',
+        breach_line: p.drop_cinema_line ?? p.breach_line ?? '自相残杀',
+        breach_note: p.drop_cinema_note ?? p.breach_note ?? '1856 年 9 月 · 天京',
       },
       () => {
+        this.factionDropFor = this.node?.id ?? null;
+        const rows = [
+          { label: TAIPING_NAME, before, after, color: PALETTE.red, max: TAIPING_MAX },
+        ] as { label: string; before: number; after: number; color: number; max: number }[];
+        // 这一场真的动了国运（`dynasty_delta`）就把清王朝那一行也画出来，
+        // 否则 `drop_note_lines` 里「清王朝也掉了一格」这句话没有对应的画面。
+        // 天京事变那几场没有 `dynasty_delta`，内讧只掉太平军 —— 不画。
+        if (typeof p.dynasty_delta === 'number') {
+          rows.push({
+            label: '清王朝',
+            before: dynastyAtActStart(this.chapterActs, this.act.id),
+            after: dynastyAtActEnd(this.chapterActs, this.act.id),
+            color: PALETTE.redBright,
+            max: DYNASTY_MAX,
+          });
+        }
         this.showFactionDrop(
-          [{ label: TAIPING_NAME, before, after, color: PALETTE.red, max: TAIPING_MAX }],
+          rows,
           {
             title: String(p.drop_note_title ?? '这一夜之后'),
             lines: (p.drop_note_lines as string[] | undefined) ?? ['自己人杀自己人，杀掉的是一支军队的元气。'],
