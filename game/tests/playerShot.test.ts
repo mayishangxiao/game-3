@@ -162,7 +162,10 @@ describe('接线锁（公式写对了但没人读 = 玩家感觉不到差别）'
 
   it('升级提示走唯一文案常量，节点结算不写第二句', () => {
     const scene = src('scenes/LevelScene.ts');
-    expect(scene).toContain('emitToast(YANGWU_SHOT_TOAST');
+    // v4.2：升级提示并进「一次性系统说明」，和「炮不再炸膛」一起在结算时发一次
+    expect(scene).toContain('showNotice(');
+    expect(scene).toContain('YANGWU_SHOT_TOAST');
+    expect(scene).not.toContain('emitToast(YANGWU_SHOT_TOAST');
     expect(scene).not.toContain('洋务升级：江南制造局仿制洋枪列装');
   });
 });

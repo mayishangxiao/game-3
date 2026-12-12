@@ -44,6 +44,17 @@ let hudLevel: HTMLDivElement | null = null;
 let hudWeapon: HTMLDivElement | null = null;
 let toast: HTMLDivElement | null = null;
 let toastTimer: number | null = null;
+/**
+ * 一次性系统说明层（v4.2）。
+ *
+ * 为什么单独一层：toast 是单行、覆盖式、且会被结算流程里紧跟着的
+ * 「获得知识卡：…」顶掉。系统说明要同时交代两三句、还要停留够读完的时间，
+ * 所以它自己计时，不参与 toast 的竞争。是否「只发一次」由 `core/notice.ts` 的存档键决定。
+ */
+let notice: HTMLDivElement | null = null;
+let noticeTitle: HTMLDivElement | null = null;
+let noticeBody: HTMLDivElement | null = null;
+let noticeTimer: number | null = null;
 /** 自动存档的小字提示：不抢中央 toast，只在右上角闪一下 */
 let autoSaveBadge: HTMLDivElement | null = null;
 let autoSaveTimer: number | null = null;
@@ -79,6 +90,9 @@ function ensure(): void {
   hudLevel = ui.querySelector('#dom-hud-level') as HTMLDivElement;
   hudWeapon = ui.querySelector('#dom-hud-weapon') as HTMLDivElement;
   toast = ui.querySelector('#dom-toast') as HTMLDivElement;
+  notice = ui.querySelector('#dom-notice') as HTMLDivElement | null;
+  noticeTitle = ui.querySelector('#dom-notice-title') as HTMLDivElement | null;
+  noticeBody = ui.querySelector('#dom-notice-body') as HTMLDivElement | null;
   autoSaveBadge = ui.querySelector('#dom-autosave') as HTMLDivElement | null;
   title = ui.querySelector('#dom-title') as HTMLDivElement;
   titleHint = ui.querySelector('#dom-title-hint') as HTMLDivElement;
@@ -91,6 +105,7 @@ function ensure(): void {
   if (dlg) dlg.style.zIndex = String(DOM_Z.dialogue);
   if (hudRoot) hudRoot.style.zIndex = String(DOM_Z.hud);
   if (toast) toast.style.zIndex = String(DOM_Z.toast);
+  if (notice) notice.style.zIndex = String(DOM_Z.notice);
   if (overlay) overlay.style.zIndex = String(DOM_Z.overlay);
   if (pauseScreen) pauseScreen.style.zIndex = String(DOM_Z.pause);
 }
@@ -261,6 +276,35 @@ export function hideToast(): void {
   if (!toast) return;
   toast.textContent = '';
   toast.style.display = 'none';
+}
+
+/* ==================== 一次性系统说明（v4.2） ==================== */
+
+/**
+ * 发一次系统说明（多行，停留 ms 毫秒后自动消失）。
+ *
+ * 只负责显示；「同一个存档只发一次」由调用方走 `core/notice.ts` 的
+ * `markNoticeSeen()` 判，**不要**在这里做去重——这一层不知道存档，也不该知道。
+ */
+export function showNotice(title: string, lines: readonly string[], ms = 7000): void {
+  ensure();
+  if (!notice || !noticeBody || !noticeTitle) return;
+  noticeTitle.textContent = title;
+  noticeBody.textContent = lines.join('\n');
+  notice.style.display = 'block';
+  if (noticeTimer) window.clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => {
+    if (notice) notice.style.display = 'none';
+  }, ms);
+}
+
+/** 立刻收掉系统说明（进全屏面板 / 离场时调，别让它飘到下一关的卡面上） */
+export function hideNotice(): void {
+  ensure();
+  if (noticeTimer) window.clearTimeout(noticeTimer);
+  noticeTimer = null;
+  if (!notice) return;
+  notice.style.display = 'none';
 }
 
 /* ==================== 战斗字幕（v4.0） ==================== */

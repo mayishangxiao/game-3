@@ -23,6 +23,8 @@ export function createDefaultSave(cfg: BalanceConfig, now = new Date()): SaveDat
       nodes_done: [],
       completion: {},
       graph: [],
+      // 一次性系统说明的已发记录（core/notice.ts）：新档一条都没看过
+      notices: [],
       // 清王朝血条缺省满格（core/cannon.ts 的 DYNASTY_MAX 是同一份数字）
       dynasty: 100,
       // 太平军血条缺省满格（core/taiping.ts 的 TAIPING_MAX 是同一份数字）；
@@ -56,7 +58,12 @@ export function migrate(raw: unknown, cfg: BalanceConfig): SaveData {
     ...s,
     version: SAVE_VERSION,
     player: { ...base.player, ...(s.player ?? {}) },
-    progress: { ...base.progress, ...(s.progress ?? {}) },
+    progress: {
+      ...base.progress,
+      ...(s.progress ?? {}),
+      // 老存档没有这个字段 / 脏数据不是数组：一律当「一条都没看过」，绝不因此崩档
+      notices: Array.isArray(s.progress?.notices) ? s.progress!.notices : [],
+    },
     equipment: { ...base.equipment, ...(s.equipment ?? {}) },
     bag: { ...base.bag, ...(s.bag ?? {}) },
     scrap: typeof s.scrap === 'number' ? s.scrap : base.scrap,

@@ -290,9 +290,14 @@ export const DEPTH = {
 export const DOM_Z = {
   dialogue: 20,
   hud: 30,
-  /** HUD 盒内的次级顺序：顶部按钮 < toast < 情境卡/面板 */
+  /** HUD 盒内的次级顺序：顶部按钮 < toast < 一次性系统说明 < 情境卡/面板 */
   hudButtons: 1,
   toast: 2,
+  /**
+   * 一次性系统说明（`#dom-notice`）：与 toast 同级，靠 DOM 顺序（notice 写在 toast 之后）
+   * 压在上面。压在情境卡之下是有意的——说明不会盖住开场卡 / 强化卡，卡关掉后剩余时间照常显示。
+   */
+  notice: 2,
   overlay: 3,
   /** 游戏内最高层：全屏、pointer-events:auto */
   pause: 100,

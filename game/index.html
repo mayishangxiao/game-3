@@ -405,6 +405,14 @@
             <span id="dom-bark-name" style="color:#F0C419;font:12px/1.3 sans-serif;"></span>
             <span id="dom-bark-text" style="color:#F2EDE4;font:13px/1.45 sans-serif;"></span>
           </div>
+          <!-- 一次性系统说明（v4.2）：多行、独立于 toast 的层。
+               toast 是单行覆盖式的——洋务升级要同时交代「子弹升级」和「炮不再炸膛」两句，
+               走 toast 会互相顶掉；而且结算时紧跟着还有「获得知识卡」的 toast。
+               这一层自己计时、不参与 toast 竞争，且只发一次（core/notice.ts）。 -->
+          <div id="dom-notice" style="position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);max-width:82%;background:rgba(13,11,20,.94);border:1px solid #F0C419;padding:5px 10px;display:none;text-align:left;">
+            <div id="dom-notice-title" style="color:#F0C419;font:600 12px/1.3 sans-serif;margin-bottom:2px;"></div>
+            <div id="dom-notice-body" style="color:#F2EDE4;font:13px/1.5 sans-serif;white-space:pre-wrap;"></div>
+          </div>
           <!-- 自动存档的小字提示：只在写盘后闪 1.6 秒，位置避开右上角「暂停/背包」与下方战斗键 -->
           <div id="dom-autosave" data-dom-ui-persist="1" style="position:absolute;right:1.5%;top:8%;display:none;background:rgba(13,11,20,.85);color:#948DAB;font:10px/1.2 sans-serif;padding:2px 5px;white-space:nowrap;"></div>
           <div id="dom-float" style="display:none;position:absolute;background:#241F35;color:#FFE08A;font:12px sans-serif;padding:2px 6px;transform:translate(-50%,-100%);white-space:nowrap;"></div>

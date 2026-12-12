@@ -138,7 +138,7 @@ describe('洋务升级后的重炮', () => {
     expect(YANGWU_CANNON_TOAST).not.toContain('炸膛！自己掉了');
   });
 
-  it('场景唯一入口：开炮现算洋务判据，并把这句提示直接发出去', () => {
+  it('场景唯一入口：开炮现算洋务判据，但**不再**把那句说明跟着炮一起发', () => {
     const scene = readFileSync(join(process.cwd(), 'src/scenes/LevelScene.ts'), 'utf8');
     const start = scene.indexOf('  private fireCannon(): void {');
     const end = scene.indexOf('  private cannonBlast(', start);
@@ -149,9 +149,21 @@ describe('洋务升级后的重炮', () => {
     expect(body).toContain(
       'planCannonShot(targets, p, this.player.maxHp, Math.random(), misfireEnabled)',
     );
-    expect(body).toContain('emitToast(misfireEnabled ? `${displayName}！` : YANGWU_CANNON_TOAST');
+    // v4.2（用户反馈「每次按炮都弹一长句」）：开炮只回一句短反馈，
+    // 升级说明改到江南制造总局结算时一次性发（见 tests/notice.test.ts）。
+    expect(body).toContain('emitToast(`${displayName}！`, 1200);');
+    expect(body).not.toContain('YANGWU_CANNON_TOAST');
     // 别在场景里另写一句「洋务后不炸膛」，文案只有一个出口
     expect(body).not.toContain('洋务运动的影响');
+  });
+
+  it('升级说明只在江南制造总局结算时发一次，判据走 core/notice.ts', () => {
+    const scene = readFileSync(join(process.cwd(), 'src/scenes/LevelScene.ts'), 'utf8');
+    expect(scene).toContain('this.node.id === SHOT_UNLOCK_NODE && markNoticeSeen(this.save, NOTICE_YANGWU)');
+    expect(scene).toContain('showNotice(');
+    expect(scene).toContain('YANGWU_CANNON_TOAST');
+    // 全文只有一处引用这句文案（结算那处），开炮路径里不许再有
+    expect(scene.match(/YANGWU_CANNON_TOAST/g)?.length).toBe(2); // import + 结算说明
   });
 });
 

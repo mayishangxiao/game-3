@@ -63,7 +63,7 @@ import {
 import { DefeatCinematic } from '../systems/DefeatCinematic';
 import { controls } from '../systems/InputSystem';
 import { DialogueBox } from '../systems/DialogueBox';
-import { hideBark, hideDialogue, hideFloat, hideOverlay, hideTitle, hideToast, moveFloat, prefetchPortraits, showFloat, showOverlay } from '../systems/DomUi';
+import { hideBark, hideDialogue, hideFloat, hideNotice, hideOverlay, hideTitle, hideToast, moveFloat, prefetchPortraits, showFloat, showNotice, showOverlay } from '../systems/DomUi';
 import { MapRenderer } from '../gfx/MapRenderer';
 import { backdropImage, horizonImage, HORIZON_H } from '../gfx/Backdrop';
 import { INTRO_LAYOUT, introKindOf } from '../core/introCard';
@@ -140,6 +140,13 @@ import {
 } from '../core/management';
 import { eraSkinOf, localizeEraText } from '../core/eraText';
 import { addKnowledge, addToBag, markNodeDone, unlockWeapon } from '../core/SaveManager';
+import {
+  NOTICE_BLAST,
+  NOTICE_CRATE,
+  NOTICE_YANGWU,
+  dungeonNoticeKey,
+  markNoticeSeen,
+} from '../core/notice';
 import {
   DYNASTY_MAX,
   YANGWU_CANNON_TOAST,
@@ -492,6 +499,8 @@ export class LevelScene extends Phaser.Scene {
   private hudTimer = 0;
   /** 下一次允许弹「水太深」的时间戳：同一条提示不许每帧刷屏 */
   private waterHintAt = 0;
+  /** 被弹回岸上时那句「水太深了」的节流（v4.2）：连续被弹回不该每帧念一遍 */
+  private seaEjectHintAt = 0;
 
   /* 护送模式 */
   private allies: Ally[] = [];
@@ -1233,7 +1242,12 @@ export class LevelScene extends Phaser.Scene {
       // 副本没有「幕」：左上角直接显示副本名与推荐等级年份位
       emitSceneLabel({ act: this.act.name, title: d.name, year: undefined });
       emitObjective(`${d.name}　第 ${st.clears + 1} 次`);
-      emitToast(isPityReady(st) ? '保底生效：本次紫装概率提升' : d.desc, 2400);
+      // 副本简介只念一次（v4.2）：重复刷本每次进场都飘一遍长说明，比没有说明更烦。
+      // 保底提示是状态反馈，不受影响，照旧每次都发。
+      const firstVisit = markNoticeSeen(this.save, dungeonNoticeKey(d.id));
+      if (firstVisit) schedulePersist();
+      if (isPityReady(st)) emitToast('保底生效：本次紫装概率提升', 2400);
+      else if (firstVisit) emitToast(d.desc, 2400);
 
       this.waveIndex = 0;
       this.wavePending = true;
@@ -2109,6 +2123,7 @@ export class LevelScene extends Phaser.Scene {
     // 清波常会带出「敌兵丢下一把猎弓」之类的 toast，DOM 层浮在 canvas 之上，
     // 会正好压住中间那张卡。开卡先收掉；选完的「强化：…」toast 在 finish 里另发。
     hideToast();
+    hideNotice();
 
     const c = this.add.container(0, 0).setDepth(DEPTH.overlay).setScrollFactor(0);
     c.add(
@@ -3079,6 +3094,7 @@ export class LevelScene extends Phaser.Scene {
     }
     // 上一次「不可切换」的 toast 还挂在 DOM 层时，会横压在面板列表上
     hideToast();
+    hideNotice();
     const options = listWeaponOptions(this.save, this.cfg, dataLoader.getItems());
     this.weaponBagOpen = true;
     this.weaponBagOptions = options;
@@ -3612,7 +3628,11 @@ export class LevelScene extends Phaser.Scene {
     );
     // 教一下这个符号：甲方反馈「第八个鸦片找不到」，根因是箱子在手机上和沙地同色、
     // 又只有走近才显字。现在每箱头顶有常驻金色标记，但符号得先告诉玩家一次。
-    emitToast('箱子都搬完了才算完 —— 盯着场上的金色标记', 2400);
+    // v4.2：真的只告诉一次 —— 重打虎门关不必再念一遍（`core/notice.ts` 记已发）。
+    if (markNoticeSeen(this.save, NOTICE_CRATE)) {
+      schedulePersist();
+      emitToast('箱子都搬完了才算完 —— 盯着场上的金色标记', 2400);
+    }
     this.setupNpcTalk();
   }
 
@@ -4839,6 +4859,7 @@ export class LevelScene extends Phaser.Scene {
     setHudVisible(false);
     this.dialogue?.hide();
     hideToast();
+    hideNotice();
 
     // ── 题干：按实际文本高度排版，不再假定只有一行
     const promptText = this.add
@@ -5721,7 +5742,10 @@ export class LevelScene extends Phaser.Scene {
         });
       },
     });
-    emitToast(misfireEnabled ? `${displayName}！` : YANGWU_CANNON_TOAST, misfireEnabled ? 1200 : 2200);
+    // v4.2：洋务升级后的那句说明**不再跟着开炮走**（用户反馈「每次按炮都弹一长句」）。
+    // 它是一次性的系统说明，只在江南制造总局完工（分配资源）那一刻发一次，
+    // 判据与文案都在 `settleNode()` + `core/notice.ts`。开炮永远只回一句短反馈。
+    emitToast(`${displayName}！`, 1200);
     this.pushHud();
   }
 
@@ -6244,7 +6268,12 @@ export class LevelScene extends Phaser.Scene {
     if (!this.player?.alive) return;
     if (Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) > radius) return;
     const d = this.player.takeDamage(incoming(damage));
-    if (d > 0) emitToast('被炸到了！看到闪烁就该拉开', 1400);
+    if (d > 0) {
+      // 教学句只教一次（v4.2）：之后只回一句短反馈，不再每炸一次就念一遍「看到闪烁就该拉开」。
+      const first = markNoticeSeen(this.save, NOTICE_BLAST);
+      if (first) schedulePersist();
+      emitToast(first ? '被炸到了！看到闪烁就该拉开' : '被炸到了！', 1400);
+    }
   }
 
   /** 盾兵碎盾：一圈碎屑 + 硬直提示 */
@@ -6531,7 +6560,12 @@ export class LevelScene extends Phaser.Scene {
     });
     if (!spot) return;
     this.player.rig.setPosition(spot.x, spot.y);
-    emitToast('水太深了，退回岸上');
+    // v4.2：和「水太深，过不去」一样做 8 秒节流——贴着水边反复被弹回时，
+    // 没有节流这句会连着刷，比不提示还吵。
+    if (this.time.now >= this.seaEjectHintAt) {
+      this.seaEjectHintAt = this.time.now + 8000;
+      emitToast('水太深了，退回岸上');
+    }
   }
 
   /**
@@ -6760,10 +6794,11 @@ export class LevelScene extends Phaser.Scene {
     this.nodeBusy = true;
 
     markNodeDone(this.save, this.node.id);
-    // v3.32 弹幕两档：江南制造总局完工 = 仿制洋枪列装，从这里起我方弹幕换成甲方截图的大弹、
-    // 伤害固定 +5；提示文案与判据的唯一真值都在 `core/playerShot.ts`。
-    if (this.node.id === SHOT_UNLOCK_NODE) {
-      emitToast(YANGWU_SHOT_TOAST, 2600);
+    // v4.2：洋务升级（江南制造总局完工 = 分配完资源）在这里发**一次性系统说明**，
+    // 把「子弹升级」和「炮不再炸膛」两句一起交代清楚；同一个存档只发一次，
+    // 之后开炮再也不会冒出那句长文（判据在 `core/notice.ts`）。
+    if (this.node.id === SHOT_UNLOCK_NODE && markNoticeSeen(this.save, NOTICE_YANGWU)) {
+      showNotice('系统说明 · 洋务运动', [YANGWU_SHOT_TOAST, YANGWU_CANNON_TOAST]);
     }
     const evId = this.node.event_id;
     if (evId && !this.save.progress.events.includes(evId)) {
@@ -6902,6 +6937,7 @@ export class LevelScene extends Phaser.Scene {
     setInputEnabled(false);
     hideOverlay();
     hideToast();
+    hideNotice();
     this.dialogue?.hide();
 
     // v3.39：先把清王朝血条从幕末残值演到 0，再放震撼结局。
