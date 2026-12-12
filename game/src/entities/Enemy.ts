@@ -579,21 +579,6 @@ export class Enemy {
   /** 进入弱点期：此时受到的伤害按武器倍率 ×2.5 计（设计书 6.1.3） */
   setWeakpoint(ms: number): void {
     this.weakpointMs = Math.max(this.weakpointMs, ms);
-    // 每次弱点期给一次「处决」机会（v4.0）：破绽窗口里第一下近战是处决
-    this.executeReady = true;
-  }
-
-  /** 弱点期里还没被处决过 */
-  private executeReady = false;
-
-  /**
-   * 消耗一次处决机会。返回 true 表示这一下是处决（场景据此放处决表现与额外伤害）。
-   * 每个弱点期只有一次 —— 破绽是「一次打穿」，不是「站着连砍」。
-   */
-  takeExecute(): boolean {
-    if (!this.executeReady || !this.isWeakpoint) return false;
-    this.executeReady = false;
-    return true;
   }
 
   /**
@@ -773,7 +758,6 @@ export class Enemy {
     this.lastPlayer = player;
     if (this.counterCd > 0) this.counterCd = Math.max(0, this.counterCd - dtMs);
     if (this.weakpointMs > 0) this.weakpointMs -= dtMs;
-    else this.executeReady = false;
     // 血条受击抖动随时间衰减（220ms 抖完）。Boss 的 barShake 恒为 0，不走这条。
     if (this.barShake > 0) this.barShake = Math.max(0, this.barShake - dtMs / 220);
 

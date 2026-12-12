@@ -275,8 +275,6 @@ interface Projectile {
   dmgOverride?: number;
   /** 守点模式：这一发敌弹瞄的是阵地而不是玩家 */
   toPoint?: boolean;
-  /** 敌弹是谁打的：弹反时原路奉还要知道还给谁 */
-  owner?: Enemy;
 }
 
 interface FloorItem {
@@ -407,8 +405,6 @@ export class LevelScene extends Phaser.Scene {
   private reinforceAt = 0;
   /** 光环重算的节流时钟（旗手光环按位置生效，兵会走动，不能只在出怪 / 死亡时刷） */
   private auraTimer = 0;
-  /** 「挡」的按键锁存：顿帧期间按下的那一下留到这里兑现（防守键吞输入最伤手感） */
-  private parryLatchUntil = 0;
   /** 上一次抉择留给这一场战斗的修正（打完即失效） */
   private battleMod: BattleModifier | null = null;
   /**
@@ -5524,14 +5520,7 @@ export class LevelScene extends Phaser.Scene {
       this.cfg,
       rng,
     );
-    const executing = kind === 'melee' && e.takeExecute();
-    const died = e.takeDamage(
-      executing ? res.damage * 1.6 : res.damage,
-      res.crit,
-      this.cfg,
-      this.player,
-    );
-    if (executing) this.executeFx(e);
+    const died = e.takeDamage(res.damage, res.crit, this.cfg, this.player);
     // 命中反馈全部按对手档位走（core/combatPresence.ts）：打杂鱼是「一小闪」，
     // 砍精英/Boss 是顿帧 + 震屏 + 大片火花 + 低频命中音。玩家不用读任何文字，
     // 手上就能分出「这个砍得动」和「这个砍不动」。
@@ -5577,38 +5566,6 @@ export class LevelScene extends Phaser.Scene {
     if (res.crit) this.critShake();
 
     if (died) this.onEnemyDeath(e);
-  }
-
-  /**
-   * 弹反成功（v4.0）。
-   *
-   * 挡住的这一下不扣血，并且让出手的那个人**露出破绽**：
-   *   - 普通兵 / 精英：硬直 1.4 秒 + 弱点期 2.5 秒（伤害 ×2.5）；
-   *   - Boss：正在放的招式被打断，直接进 4 秒弱点期。
-   * 这就是「读招 → 挡住 → 反打」的完整循环，也是弹反存在的全部理由。
-   */
-  private parrySuccess(from: Enemy): void {
-    this.player.rewardParry();
-    spawnHitSpark(this, this.player.x, this.player.y - 10, PALETTE.paper, 12, 1.6, 380);
-    this.cameras.main.shake(140, 0.006);
-    audio.swing('heavy');
-    if (from.def.tier === 'boss') {
-      from.haltActions();
-      from.setWeakpoint(4000);
-      emitToast('弹反！它露出破绽了', 1500);
-    } else {
-      from.stun(1400);
-      from.setWeakpoint(2500);
-      emitToast('弹反！', 900);
-    }
-  }
-
-  /** 处决：破绽窗口里的第一下近战（每个弱点期一次） */
-  private executeFx(e: Enemy): void {
-    this.cameras.main.shake(260, 0.012);
-    this.hitStopMs = Math.max(this.hitStopMs, 140);
-    spawnHitSpark(this, e.x, e.y - 12, PALETTE.star, 16, 2, 520);
-    this.floatPlayerText('处决！', '#F0C419', '14px');
   }
 
   private onEnemyDeath(e: Enemy): void {
@@ -6096,7 +6053,6 @@ export class LevelScene extends Phaser.Scene {
         pierce: 0,
         life: 2.4,
         crit: false,
-        owner: e,
       });
     }
     this.cameras.main.shake(120, 0.004);
@@ -6128,7 +6084,6 @@ export class LevelScene extends Phaser.Scene {
           pierce: 0,
           life: 1.8,
           crit: false,
-          owner: e,
         });
         audio.swing('light');
       });
@@ -6158,7 +6113,6 @@ export class LevelScene extends Phaser.Scene {
         pierce: 0,
         life: 2.6,
         crit: false,
-        owner: e,
       });
     }
     this.cameras.main.shake(140, 0.005);
@@ -6260,7 +6214,6 @@ export class LevelScene extends Phaser.Scene {
       life: 1.2,
       crit: false,
       toPoint,
-      owner: e,
     });
     audio.swing('heavy');
     this.cameras.main.shake(90, 0.004);
@@ -6290,11 +6243,6 @@ export class LevelScene extends Phaser.Scene {
     }
     if (!this.player?.alive) return;
     if (Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) > radius) return;
-    if (this.player.isParrying) {
-      this.player.rewardParry();
-      emitToast('挡下了爆炸！', 900);
-      return;
-    }
     const d = this.player.takeDamage(incoming(damage));
     if (d > 0) emitToast('被炸到了！看到闪烁就该拉开', 1400);
   }
@@ -6424,11 +6372,6 @@ export class LevelScene extends Phaser.Scene {
     this.cameras.main.shake(220, 0.008);
     if (!this.player.alive) return;
     const d = Phaser.Math.Distance.Between(tx, ty, this.player.x, this.player.y);
-    if (d <= p.radiusPx && this.player.isParrying) {
-      this.player.rewardParry();
-      emitToast('挡下了炮火！', 900);
-      return;
-    }
     if (d <= p.radiusPx) {
       const dmg = this.player.takeDamage(incoming(e.atk * p.damageMult * dmgMult));
       if (dmg > 0) {
@@ -6490,12 +6433,6 @@ export class LevelScene extends Phaser.Scene {
           Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 30
         ) {
           hit = true;
-          if (this.player.isParrying) {
-            // 弹反冲撞：它自己撞在盾上，弱点期比平时更长
-            this.parrySuccess(e);
-            e.setWeakpoint(8000);
-            return;
-          }
           const d = this.player.takeDamage(incoming(e.atk));
           if (d > 0) this.cameras.main.shake(180, 0.009);
         }
@@ -6693,7 +6630,6 @@ export class LevelScene extends Phaser.Scene {
         life: 2.2,
         crit: false,
         toPoint,
-        owner: e,
       });
     }
   }
@@ -6763,29 +6699,6 @@ export class LevelScene extends Phaser.Scene {
             }
           }
         }
-      } else if (this.player.alive && this.player.isParrying && !p.toPoint &&
-        Phaser.Math.Distance.Between(p.obj.x, p.obj.y, this.player.x, this.player.y) < 18) {
-        // 弹反敌弹：原路奉还
-        const back = p.owner && p.owner.alive ? p.owner : null;
-        if (back) {
-          const dx = back.x - p.obj.x;
-          const dy = back.y - p.obj.y;
-          const len = Math.hypot(dx, dy) || 1;
-          p.vx = (dx / len) * 320;
-          p.vy = (dy / len) * 320;
-        } else {
-          p.vx = -p.vx;
-          p.vy = -p.vy;
-        }
-        p.fromPlayer = true;
-        p.life = 1.6;
-        if ('setFillStyle' in p.obj && typeof p.obj.setFillStyle === 'function') {
-          p.obj.setFillStyle(PALETTE.paper);
-        }
-        this.player.rewardParry();
-        spawnHitSpark(this, this.player.x, this.player.y - 10, PALETTE.paper, 10, 1.4, 320);
-        audio.swing('heavy');
-        emitToast('弹反！', 800);
       } else if (p.toPoint && this.defendPoint && this.defendPoint.hp > 0) {
         // 守点模式：远程兵打的是阵地，不是玩家
         const dp = this.defendPoint;
@@ -7311,10 +7224,6 @@ export class LevelScene extends Phaser.Scene {
     // 节点切换期间（startNode 内有 await）不做任何世界逻辑
     if (this.transitioning) return;
 
-    // 「挡」是防守键：顿帧里按下的那一下必须留到顿帧结束再兑现。
-    // 顿帧正是砍中精英 / Boss 的那一瞬，玩家这时候按挡的意图最明确，吞掉它最伤手感。
-    if (controls.parryPressed) this.parryLatchUntil = this.time.now + 180;
-
     // 打击顿帧：命中精英/Boss 时把世界冻住一拍再放开。相机震动与 tween 各自有
     // 独立的管理器，不受这里的 return 影响——所以读起来是「画面定住、屏幕还在震」。
     if (this.hitStopMs > 0) {
@@ -7395,15 +7304,6 @@ export class LevelScene extends Phaser.Scene {
     }
     // 「技」键按用户要求去掉了（多一个常驻技能键只会让人以为坏了）；
     // 想保留重击就写在这一段里，别再往 InputSystem 加按钮。
-    // 「挡」= 弹反（v4.0）：短窗口，挡掉一次攻击并让对手露出破绽
-    if (
-      (controls.parryPressed || this.time.now < this.parryLatchUntil) &&
-      this.mode === 'combat' &&
-      !this.dialogue?.isActive
-    ) {
-      this.parryLatchUntil = 0;
-      this.player.tryParry();
-    }
     if (controls.dodgePressed) {
       const f = this.player.facingVector();
       const mv = Math.hypot(controls.moveX, controls.moveY) > 0.1;
@@ -7486,10 +7386,6 @@ export class LevelScene extends Phaser.Scene {
             }
             if (target.point) {
               this.damageDefendPoint(damage);
-              return;
-            }
-            if (this.player.isParrying) {
-              this.parrySuccess(from);
               return;
             }
             const d = this.player.takeDamage(incoming(damage));

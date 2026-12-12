@@ -103,7 +103,10 @@ export class TitleScene extends Phaser.Scene {
     // rotated 又会变回 false——那时该重新提示。所以这行字跟着 gate 状态每帧对一次表
     // （POST_UPDATE），最多晚一帧，不会抖）。
     const gate = (window as unknown as { __dshGate?: { rotated?: boolean } }).__dshGate;
-    const baseHint = 'WASD / 方向键移动　J 攻击　K 技能　L 闪避　E 交互';
+    // 按键提示必须跟 `InputSystem.readKeyboard()` 的真实绑定对齐：
+    // 攻 J、闪 L、炮 P、交互 E——没有任何防守键（v4.1 起弹反已按用户要求整体移除）。
+    // 改按键时这行要一起改，别让玩家照着按出一个不存在的动作。
+    const baseHint = 'WASD/方向键移动　J 攻击　L 闪避　P 炮　E 交互';
     const controlHint = this.add
       .text(cx, VIEW_H - 12, baseHint, { fontFamily: FONT_UI, fontSize: '8px', color: '#6B6489' })
       .setOrigin(0.5)
