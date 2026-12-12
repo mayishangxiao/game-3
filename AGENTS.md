@@ -3,6 +3,9 @@
 这个仓库分两个区：**文档区** `design/`（设计书源文件）与**工程区** `game/`（可运行游戏）。
 工程区里已有一套「目录级 README」，目的就是**让你不用遍历文件就能定位**。请遵守下面的读取顺序。
 
+> **推送一句话**：远端是 SSH（`git@github.com:mayishangxiao/game-3.git`），`git push origin master` 直接推，
+> **不要用 PAT / 不要用设备码 / 不要加 `env -u http_proxy`**（都踩过坑，详见第四节）。
+
 ## 〇、先知道本期范围（最重要的一条）
 
 **这个项目做第一章：序章·觉醒年代，1840—1912，五幕**，一路走到清王朝覆灭：
@@ -53,8 +56,63 @@
 ## 三、不要做
 
 - 不要跳过工时说明文档的更新：`鸦片战争原型·制作工时与产出说明 v1.1.docx` 每次内容上线后都要刷（详见第二节第 8 条），漏更是硬性缺陷，等同于漏跑测试。
-- 不要 `git` 提交或推送（用户没要求时）。**例外**：用户已约定「内容改动默认一条龙——测试/构建 → 部署 ECS → 提交推送 GitHub，不必逐次确认」。
+- 不要 `git` 提交或推送（用户没要求时）。**例外**：用户已约定「内容改动默认一条龙——测试/构建 → 部署 ECS → 提交推送 GitHub，不必逐次确认」。推送怎么推见**第四节**，别自己发明姿势。
 - 不要把已删除的章节"恢复"回来：`design/` 现在只有 `00`–`07` 八个源文件（`03_ch01.md`、`04_ch02_10.md` 与旧 `05`–`09` 已随范围收缩删除，git 历史里还能找到）。`build_docx.py` 只认 `00_`–`07_` 前缀。
 - 不要把 `dist/`、`node_modules/`、`game/tools/_cdp*/`、`_art_review/` 当源码读——它们是产物与验证缓存，随时可删可重建。
 - 不要在同一个端口并行跑两个 `cdp-*.mjs`（`cdp-act2` 与 `cdp-dungeon` 都用 9335）。
 - 不要直接编辑 `党史像素RPG游戏·第一章设计书 v2.1.docx`：它是 `design/*.md` 的构建产物，下次 `build_docx.py` 会覆盖。
+
+## 四、推送 GitHub（唯一姿势，2026-12-12 定）
+
+**远端已改成 SSH：`git@github.com:mayishangxiao/game-3.git`（分支 `master`）。直接 `git push origin master` 即可。**
+
+已经配好、**不需要也不允许再折腾**的东西：
+
+| 项 | 状态 |
+| --- | --- |
+| 密钥 | `~/.ssh/id_ed25519`（ed25519，**无密码短语**，公钥已加到 GitHub 账号 `mayishangxiao`） |
+| `~/.ssh/config` | `github.com` 段已指定该钥匙 + `IdentitiesOnly yes` + `AddKeysToAgent yes` |
+| `origin` | `git@github.com:mayishangxiao/game-3.git`（**不是** HTTPS） |
+| 验证方式 | `ssh -T git@github.com` 应回 `Hi mayishangxiao! You've successfully authenticated...` |
+
+**为什么是 SSH**：SSH 22 端口**直连 GitHub 是通的**；HTTPS 经本机代理会 502 / 超时 / 掐连接。SSH 根本不经过代理，所以最稳。
+
+### 推送前
+
+```bash
+cd "D:/game_project/game 3"
+git status --porcelain          # 确认要提交什么
+git log --oneline origin/master..master   # 看待推送的提交
+```
+
+### 推送
+
+```bash
+git push origin master
+```
+
+**不要加** `env -u http_proxy -u https_proxy ...`——那是 HTTPS 时代为了绕代理留下的姿势，SSH 不需要，加了反而可能把直连改坏。
+
+### 推送后必查
+
+```bash
+git ls-remote origin refs/heads/master   # 应与本地 git rev-parse HEAD 一致
+git log --oneline origin/master..master | wc -l   # 应为 0
+```
+
+### 绝对不要试的几条死路（都真实踩过）
+
+1. **别用 PAT token**。`.git/config` 里曾有一个明文 PAT，早已 401 `Bad credentials` 失效；而且 `origin` 走 Git Credential Manager（GCM），在**非交互终端弹不出登录框**，所以 `git push` 必然失败。
+2. **别用 GCM 的设备码登录**（`git credential-manager github login --device`）。它走 .NET Framework 的 `HttpClient`，过本机代理直接 `基础连接已经关闭`。
+3. **别用 curl 手工走 OAuth 设备码流程**。技术上能通（client_id 要从 `GitHub.dll` 里抠），但需要用户 **15 分钟内**去浏览器输码——试过两次都超时过期。SSH 一次配置永久有效，别退回这条路。
+4. **别把 `ghp_` / `github_pat_` 明文写进 `.git/config` 或任何文件**。已清理干净（`grep -c "ghp_\|github_pat_" .git/config` 应为 0），含 token 的备份文件也已删。
+
+### 如果 `git push` 真的失败了
+
+先跑 `ssh -T git@github.com`：
+
+- 回 `Hi mayishangxiao!` → 认证没问题，看 git 的具体报错（多半是冲突或分支保护）。
+- 回 `Permission denied (publickey)` → 公钥没了或被删，重新生成并让用户加一次（`ssh-keygen -t ed25519 -C "mayishangxiao-game3" -f ~/.ssh/id_ed25519 -N ""`，公钥贴到 https://github.com/settings/ssh/new ）。
+- **连不上 / 超时** → 才是网络问题，此时再考虑代理。
+
+**不要在凭据问题上反复重试**——先诊断上面三条，别拿同一条命令试十遍。
