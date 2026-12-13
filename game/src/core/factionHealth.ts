@@ -81,6 +81,37 @@ export function finalDynastyDrop(acts: readonly FactionActDef[], lastActId: stri
 }
 
 /**
+ * 节点级国运预设（v4.4）：与 `taipingPresetAt` 同构 —— 从这一幕的开局刻度出发，
+ * 沿途节点写了 `params.dynasty_after`（**绝对值**，不是增量）就套用。
+ *
+ * 为什么要节点级：结算动画现在不只出现在「必败的那一仗」上。洋务运动之后每一幕
+ * 都有两场要收口（战场上的败仗 + 幕末的条约 / 政变 / 退位），只用幕级刻度的话
+ * 第二场没有血条可掉，HUD 也整幕停在同一个数上，玩家看不出「这一仗又赔了多少」。
+ *
+ * 铁律：**每一幕最后一个节点的 `dynasty_after` 必须等于 `ActDef.dynasty_after`**，
+ * 否则进下一幕时血条会倒涨（`dynastyAtActStart` 只认幕级刻度）。
+ * `tests/settlement.test.ts` 锁这一条。
+ *
+ * `index` 落在节点数之外时用幕末刻度收口（和 `taipingPresetAt` 一个口径）。
+ */
+export function dynastyPresetAt(
+  acts: readonly FactionActDef[],
+  act: FactionActDef | null | undefined,
+  nodes: readonly FactionNodeDef[],
+  index: number,
+): number | undefined {
+  if (!act) return undefined;
+  let value = dynastyAtActStart(acts, act.id);
+  const upto = Math.min(Math.max(index, -1), nodes.length - 1);
+  for (let i = 0; i <= upto; i++) {
+    const raw = nodes[i]?.params?.dynasty_after;
+    if (typeof raw === 'number') value = clampDynasty(raw);
+  }
+  if (index >= nodes.length) value = dynastyAtActEnd(acts, act.id);
+  return value;
+}
+
+/**
  * 太平军血条：幕首是 `taiping_start`，走到第 index 个节点时依次套用沿途节点配置的
  * `taiping_after`（绝对值，不是增量）。没有这条血条的幕返回 undefined，
  * HUD 据此整行不显示。`index` 超出节点数时用幕级 `taiping_after` 收口。

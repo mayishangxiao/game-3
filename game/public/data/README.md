@@ -181,6 +181,21 @@ dungeons[].unlock_act  ──▶ index.chapters[0].acts 里真实存在的幕 id
 - `events/events_ch00.json`：`figures` 不许为空，人物 id 都要能在 `npcs` 查到显示名。
 - 逐场清单、说话顺序与改动摘要见 `design/14_scene_dialogue_roster.md`。
 
+### 结算参数（v4.4）
+
+每一场 `combat` 与每一幕的**末节点**都要写齐一组结算字段，漏一个就「打完直接没了」：
+
+- 演出：`drop_cinema_title` / `drop_cinema_line` / `drop_cinema_note`（大字 / 副行 / 落款），
+  可选 `drop_cinema_kind`（`sea` `village` `city` `fall` `alley` `yamen`，不写就按地图推）。
+- 血条卡：`drop_note_title` / `drop_note_lines`，以及至少一条**会动**的血条：
+  战斗用 `dynasty_delta`（负数）或 `taiping_after`；幕末用 `dynasty_after`（绝对值）。
+- 是否演：`dynasty_delta` / `taiping_after` / `settle:true` 任一存在即演。**不要再只写 `taiping_after`**
+  ——那是第二幕专用字段，第三、四、五幕会整幕跳过（v4.4 修复的正是这条）。
+- 一幕内的 `dynasty_after` 必须**单调不增**，末节点必须等于 `acts/ch00_actN.json → dynasty_after`，
+  否则进下一幕血条会倒涨；判据在 `tests/settlement.test.ts`（18 条）。
+- 清帝退位（`nd_1912_tuwei_choice`）的 `dynasty_after: 0` 演完后，终局不再演 0→0；`playFinaleBloodDrop()`
+  会直接交给结局卡。改这条前先看 `tests/settlement.test.ts` 的「终局与清帝退位兼容」。
+
 ### 虎门销烟池只有一个大长方体（v1.8.8）
 
 - `maps/map_ch00_act1a.json` 的**地面层不再写 6/7**：x=15..21 / y=8..11 那 28 格已改回沙地 `1`。修之前地面层的 6(木框)/7(石灰) 被材质画成一块大砖池，`obj_pool` 又在 y=12 另画 40×26 小池，玩家看到的是两个长方体。

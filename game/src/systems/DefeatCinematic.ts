@@ -17,6 +17,7 @@ import type { IntroKind } from '../core/introCard';
 import { backdropImage } from '../gfx/Backdrop';
 import { introBackdropImage } from '../gfx/IntroBackdrop';
 import { setControlsVisible, setHudVisible } from '../core/EventBus';
+import { hideFloat, hideToast } from './DomUi';
 import { audio } from './AudioKit';
 import { FONT_UI } from '../gfx/TextStyle';
 
@@ -67,6 +68,10 @@ export class DefeatCinematic {
     // ── 第 0 拍之前：冻结全场。这是甲方要求的「先短暂留白停顿」的前提。
     setHudVisible(false);
     setControlsVisible(false);
+    // 结算瞬间正好升了一级 / 捡到东西时，toast 会浮在大字上（实拍里「升级！Lv4」
+    // 就压在定格画面上）。演出期间一律收掉，结束后由调用方按需重发。
+    hideToast();
+    hideFloat();
     audio.silenceBattle();
     scene.tweens.killAll();
     scene.time.removeAllEvents();
@@ -164,7 +169,11 @@ export class DefeatCinematic {
 
     // ── 第 3 拍：镜头真正落到江面（海战背景淡入并继续缓慢推近）。
     this.at(beatStart('fleet'), () => {
-      scene.tweens.add({ targets: fleet, alpha: kind === 'sea' ? 0.82 : 0.95, duration: DEFEAT_BEATS.fleet + 300, ease: 'Sine.easeOut' });
+      // v4.4：**底图必须盖满**。原来海面留 0.82，是指望战场还透出来当氛围；
+      // 但无地图节点（《南京条约》/ 马关）背后是上一关的城防图，18% 的透出量
+      // 会把整张格子地图浮在舰队全景上（实拍里像一张贴在海面上的地图）。
+      // 结算演出是独立的「收卷」时刻，不给战场留缝。
+      scene.tweens.add({ targets: fleet, alpha: 1, duration: DEFEAT_BEATS.fleet + 300, ease: 'Sine.easeOut' });
       fleet.setScale(1);
       scene.tweens.add({ targets: fleet, scale: 1.06, duration: 2600, ease: 'Sine.easeOut' });
     });

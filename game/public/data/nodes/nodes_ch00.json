@@ -142,7 +142,16 @@
      "name": "威远炮台",
      "hp": 340
     },
-    "objective": "守住威远炮台，别让英军摸上来"
+    "objective": "守住威远炮台，别让英军摸上来",
+    "dynasty_after": 70,
+    "drop_cinema_title": "虎门城破",
+    "drop_cinema_line": "守军殉国",
+    "drop_cinema_note": "1841 年 2 月 26 日 · 虎门",
+    "drop_note_title": "这一战的账",
+    "drop_note_lines": [
+     "虎门各炮台尽失，岸炮打不穿英舰的铁壳。",
+     "国运第一次从满格掉下来。"
+    ]
    },
    "title": "虎门炮台守卫战",
    "year": 1841,
@@ -209,7 +218,19 @@
      }
     ],
     "must_pick": 1,
-    "reward_knowledge": "kc_1842_nanjing"
+    "reward_knowledge": "kc_1842_nanjing",
+    "settle": true,
+    "dynasty_delta": 0,
+    "dynasty_after": 70,
+    "drop_cinema_title": "南京条约",
+    "drop_cinema_line": "割地赔款",
+    "drop_cinema_note": "1842 年 8 月 · 南京下关",
+    "drop_note_title": "条约签下之后",
+    "drop_note_lines": [
+     "割香港岛，赔款 2100 万银元，开五口通商。",
+     "国运的账在虎门已经记过一笔，这一纸条约把它钉死。",
+     "从这一年起，洋务、变法、革命，都得从这笔账上起步。"
+    ]
    },
    "title": "南京条约",
    "year": 1842
@@ -284,7 +305,18 @@
     ],
     "boss": "en_boss_qing_fujiang",
     "reward_knowledge": "kc_1851_jintian",
-    "objective": "打退清军，守住金田起义"
+    "objective": "打退清军，守住金田起义",
+    "taiping_after": 100,
+    "settle": true,
+    "drop_cinema_title": "金田起义",
+    "drop_cinema_line": "太平军成军",
+    "drop_cinema_note": "1851 年 1 月 · 广西桂平",
+    "drop_note_title": "这一仗之后",
+    "drop_note_lines": [
+     "两万广西子弟在金田村举旗，太平军由此成军。",
+     "清军的围剿没有压住它——这支队伍一路打到了南京。",
+     "太平军的血条，从这一刻起算。"
+    ]
    },
    "title": "第一幕 · 金田起义",
    "year": 1851,
@@ -326,7 +358,16 @@
     "boss": "en_boss_dongwang",
     "objective": "拿下东王杨秀清",
     "template": "assassinate",
-    "reinforce_enemy": "en_taiping_bing"
+    "reinforce_enemy": "en_taiping_bing",
+    "taiping_after": 85,
+    "drop_cinema_title": "天京事变",
+    "drop_cinema_line": "天王对东王",
+    "drop_cinema_note": "1856 年 8 月 · 天京",
+    "drop_note_title": "这一夜之后",
+    "drop_note_lines": [
+     "洪秀全密诏韦昌辉入京，东王府一夜被围。",
+     "自己人杀自己人，太平军的血条先掉一截。"
+    ]
    },
    "title": "第二幕 · 天京事变① 天王对东王",
    "year": 1856,
@@ -374,6 +415,15 @@
     "breakout_enemy": [
      "en_taiping_bing",
      "en_taiping_bing"
+    ],
+    "taiping_after": 70,
+    "drop_cinema_title": "天京事变",
+    "drop_cinema_line": "北王诛东王",
+    "drop_cinema_note": "1856 年 9 月 · 天京",
+    "drop_note_title": "这一夜之后",
+    "drop_note_lines": [
+     "韦昌辉杀红了眼，东王府两千余人无一幸免。",
+     "内讧每深一层，太平军的血条就再掉一截。"
     ]
    },
    "title": "第二幕 · 天京事变② 北王诛东王",
@@ -557,7 +607,8 @@
     "defend": {
      "name": "天京城墙",
      "hp": 420
-    }
+    },
+    "dynasty_after": 55
    },
    "title": "第三幕 · 天京殉国",
    "year": 1864,
@@ -784,7 +835,18 @@
      }
     ],
     "boss": "en_boss_jp_yoshino",
-    "reward_knowledge": "kc_1894_jiawu"
+    "reward_knowledge": "kc_1894_jiawu",
+    "dynasty_delta": -13,
+    "dynasty_after": 42,
+    "drop_cinema_title": "甲午战败",
+    "drop_cinema_line": "北洋舰队覆没",
+    "drop_cinema_note": "1894 年 9 月 · 黄海大东沟",
+    "drop_note_title": "这一仗之后",
+    "drop_note_lines": [
+     "致远号冲向吉野，中雷沉没；北洋舰队退守威海卫。",
+     "三十年洋务攒下的家底，一战赔了进去。",
+     "清王朝的血条掉了一大截。"
+    ]
    },
    "title": "黄海海战",
    "year": 1894,
@@ -847,7 +909,17 @@
      }
     ],
     "must_pick": 0,
-    "reward_knowledge": "kc_1895_maguan"
+    "reward_knowledge": "kc_1895_maguan",
+    "dynasty_delta": -7,
+    "dynasty_after": 35,
+    "drop_cinema_title": "马关条约",
+    "drop_cinema_line": "割台湾 赔两亿",
+    "drop_cinema_note": "1895 年 4 月 · 马关",
+    "drop_note_title": "条约签下之后",
+    "drop_note_lines": [
+     "割台湾、澎湖，赔白银两亿两，开沙市、重庆、苏州、杭州。",
+     "赔款要还四十年，国运再掉一截。"
+    ]
    },
    "title": "马关条约",
    "year": 1895,
@@ -942,7 +1014,18 @@
      "en_qing_green",
      "en_qing_rifleman"
     ],
-    "objective": "限时冲出南海会馆"
+    "objective": "限时冲出南海会馆",
+    "dynasty_delta": -7,
+    "dynasty_after": 28,
+    "drop_cinema_title": "戊戌政变",
+    "drop_cinema_line": "百日维新夭折",
+    "drop_cinema_note": "1898 年 9 月 · 北京",
+    "drop_note_title": "这一夜之后",
+    "drop_note_lines": [
+     "慈禧回銮，菜市口杀六君子，新法尽废。",
+     "一百零三天的变法，只留下一句「流血而成」。",
+     "清王朝的血条又掉一截。"
+    ]
    },
    "title": "戊戌政变之夜",
    "year": 1898,
@@ -1003,7 +1086,17 @@
      }
     ],
     "must_pick": 0,
-    "reward_knowledge": "kc_1898_liujunzi"
+    "reward_knowledge": "kc_1898_liujunzi",
+    "dynasty_delta": -3,
+    "dynasty_after": 25,
+    "drop_cinema_title": "六君子就义",
+    "drop_cinema_line": "变法断绝",
+    "drop_cinema_note": "1898 年 9 月 28 日 · 北京菜市口",
+    "drop_note_title": "这一刀之后",
+    "drop_note_lines": [
+     "谭嗣同、杨锐、刘光第等六人被杀于菜市口。",
+     "朝中再没有人敢提变法，国运掉到这一档。"
+    ]
    },
    "title": "六君子的选择",
    "year": 1898,
@@ -1104,7 +1197,18 @@
      }
     ],
     "boss": "en_boss_wuchang",
-    "reward_knowledge": "kc_1911_wuchang"
+    "reward_knowledge": "kc_1911_wuchang",
+    "dynasty_delta": -13,
+    "dynasty_after": 12,
+    "drop_cinema_title": "武昌起义",
+    "drop_cinema_line": "各省响应",
+    "drop_cinema_note": "1911 年 10 月 · 武昌",
+    "drop_note_title": "这一枪之后",
+    "drop_note_lines": [
+     "十月十日，楚望台一声枪响，湖北军政府成立。",
+     "两个月里十三个省宣布独立，清王朝只剩一座紫禁城。",
+     "国运掉到最后一档。"
+    ]
    },
    "title": "武昌起义",
    "year": 1911,
@@ -1179,7 +1283,18 @@
      }
     ],
     "must_pick": 0,
-    "reward_knowledge": "kc_1912_tuwei"
+    "reward_knowledge": "kc_1912_tuwei",
+    "dynasty_delta": -12,
+    "dynasty_after": 0,
+    "drop_cinema_kind": "alley",
+    "drop_cinema_title": "清帝退位",
+    "drop_cinema_line": "帝制终结",
+    "drop_cinema_note": "1912 年 2 月 12 日 · 北京",
+    "drop_note_title": "两千年之后",
+    "drop_note_lines": [
+     "宣统帝下诏退位，中华民国成立。",
+     "清王朝的血条清零——两千年的帝制到此为止。"
+    ]
    },
    "title": "清帝退位",
    "year": 1912,

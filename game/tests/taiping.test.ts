@@ -234,8 +234,11 @@ describe('每一幕的参战方与胜负', () => {
 });
 
 describe('两条血条：内讧只掉太平军，殉国才掉清王朝', () => {
-  it('进幕满格、事变后 55、幕末清零', () => {
+  it('进幕满格、事变三场逐场掉到 55、幕末清零', () => {
     expect(act.taiping_start).toBe(100);
+    // v4.4：内讧三场各掉一截（85 → 70 → 55），头两场以前没有结算动画
+    expect(nodes[1].params.taiping_after).toBe(85);
+    expect(nodes[2].params.taiping_after).toBe(70);
     expect(nodes[3].params.taiping_after).toBe(55);
     expect(act.taiping_after).toBe(0);
     expect(act.dynasty_after, '国运史实刻度不许动（70 → 55 → 35）').toBe(55);
@@ -248,11 +251,14 @@ describe('两条血条：内讧只掉太平军，殉国才掉清王朝', () => {
   });
 
   it('内讧有「城破同款」演出参数（大字 / 副行 / 落款），不是一句 toast 了事', () => {
-    const n = nodes[3];
-    expect(n.params.drop_cinema_title).toBeTruthy();
-    expect(n.params.drop_cinema_line).toBeTruthy();
-    expect(n.params.drop_cinema_note).toBeTruthy();
-    expect((n.params.drop_note_lines as string[]).length).toBeGreaterThan(0);
+    // v4.4：①②③ 三场都要有（头两场以前完全没有结算动画）
+    for (const i of [1, 2, 3]) {
+      const n = nodes[i];
+      expect(n.params.drop_cinema_title, `第 ${i + 1} 场缺大字`).toBeTruthy();
+      expect(n.params.drop_cinema_line, `第 ${i + 1} 场缺副行`).toBeTruthy();
+      expect(n.params.drop_cinema_note, `第 ${i + 1} 场缺落款`).toBeTruthy();
+      expect((n.params.drop_note_lines as string[]).length, `第 ${i + 1} 场缺血条卡文案`).toBeGreaterThan(0);
+    }
   });
 
   it('殉国那一场太平军清零、清王朝 −15，且血条卡有结论文案', () => {

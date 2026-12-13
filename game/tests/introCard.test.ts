@@ -237,9 +237,12 @@ describe('城破演出也认地方（v3.23）', () => {
 
   it('调用方把地图 id 传进去（写死舰队全景 = 天京城里飘着炮舰）', () => {
     const sceneSrc = readFileSync(join(ROOT, 'src', 'scenes', 'LevelScene.ts'), 'utf8');
+    // v4.4：无地图节点（抉择 / 过场）的 `map_ref` 是 null，再退到 `backdrop_map`，
+    // 数据里写死 `drop_cinema_kind` 的优先（清帝退位发生在北京，布景却还是武昌的衙门）
     expect(sceneSrc, '城破演出又写死海面底图了').toContain(
-      'kind: introKindOf(this.node?.map_ref ?? this.map?.def.id)',
+      'this.node?.map_ref ?? this.node?.backdrop_map ?? this.map?.def.id',
     );
+    expect(sceneSrc).toContain('drop_cinema_kind');
   });
 
   it('这四种地图各有各的画，别都退回海面', () => {

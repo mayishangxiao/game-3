@@ -88,6 +88,29 @@ export function boot(): Phaser.Game {
 
   const game = new Phaser.Game(config);
 
+  // ── 兜底：某一帧抛异常不许把整个游戏循环打死 ──────────────────────────
+  //
+  // Phaser 的 `RequestAnimationFrame.step` 是「先跑回调、再排下一帧」，回调里抛错就
+  // 再也没有下一帧 —— 画面定格在出错那一帧，DOM 按钮却还活着：点「暂停」能弹出菜单，
+  // 点「返回主菜单」只是把 scene 切换排进队列，永远不会被执行。
+  // 甲方报的就是这个（「一直开在这个页面，点返回主菜单也不行」）。
+  //
+  // `Game.start()` 里是 `this.loop.start(this.step.bind(this))`，而 start 由纹理管理器
+  // 异步触发（晚于构造函数返回），所以在这里覆盖实例方法一定赶得上。
+  // 出错只记日志、不吞掉现场：探针靠 `console.error` 抓，线上也能在控制台看到。
+  const rawStep = game.step.bind(game);
+  let stepErrors = 0;
+  (game as unknown as { step: (time: number, delta: number) => void }).step = (time: number, delta: number): void => {
+    try {
+      rawStep(time, delta);
+    } catch (err) {
+      stepErrors += 1;
+      // 同一帧里连环抛错只打前几条，免得把控制台刷爆
+      if (stepErrors <= 5) console.error('[game.step] 本帧抛异常，游戏循环已兜住：', err);
+      (window as unknown as { __dshStepErrors?: number }).__dshStepErrors = stepErrors;
+    }
+  };
+
   // 每个场景的摄像机都套上 RENDER_SCALE（后缓冲是超采样尺寸，逻辑坐标仍是 480×270）。
   // 挂在场景的 CREATE 事件上而不是每个 create() 里手写一行：
   // CREATE 在 create() 返回后、首帧渲染前同步触发，所以不会有「先按 1 倍显示一帧」的闪动；
@@ -125,9 +148,6 @@ export function boot(): Phaser.Game {
   // 音频钩子：探针要证明「这一刻该响哪首」、暂停菜单的开关是不是真的落到播放器上。
   // 无头浏览器没有音箱，能断言的只有播放器状态，所以把两个单例交出去。
   (window as unknown as { __dshAudio?: unknown }).__dshAudio = { bgm, audio };
-  // 兵种帧动画钩子：`unitFrameSet` 是「按腿带切帧」的入口，探针要验证
-  // ① 四朝向都能烘出帧、② 不是人形的图（箱子/舰船）会被拒绝、③ 缓存没有一直涨。
-  (window as unknown as { __dshFrames?: unknown }).__dshFrames = { unitFrameSet, unitFrameCacheSize };
   // 兵种帧动画钩子：`unitFrameSet` 是「按腿带切帧」的入口，探针要验证
   // ① 四朝向都能烘出帧、② 不是人形的图（箱子/舰船）会被拒绝、③ 缓存没有一直涨。
   (window as unknown as { __dshFrames?: unknown }).__dshFrames = { unitFrameSet, unitFrameCacheSize };

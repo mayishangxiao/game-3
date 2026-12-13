@@ -146,8 +146,8 @@ describe('虎门销烟池常驻轻烟', () => {
     const level = readSrc('scenes/LevelScene.ts');
     expect(level).toMatch(/if \(def\.scene_decor === HUMEN_DECOR_ID\)/);
     expect(level).toMatch(/this\.stopOpiumSmoke\?\.\(\);/);
-    // 两处：重建世界先停旧的、SHUTDOWN 再兜底
-    expect(level.match(/this\.stopOpiumSmoke\?\.\(\);/g)).toHaveLength(2);
+    // 三处：重建世界先停旧的、收掉世界（无地图节点）再停一次、SHUTDOWN 兜底
+    expect(level.match(/this\.stopOpiumSmoke\?\.\(\);/g)).toHaveLength(3);
   });
 
   it('烟雾最多 14 团，不会无限堆积', () => {

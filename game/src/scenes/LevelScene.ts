@@ -46,7 +46,7 @@ import {
 import { DEFEAT_TEXT } from '../core/defeat';
 import { SHOT_UNLOCK_NODE, YANGWU_SHOT_TOAST, shotTuningFor } from '../core/playerShot';
 import { TAIPING_MAX, TAIPING_NAME } from '../core/taiping';
-import { dynastyAfterCleared, dynastyAtActEnd, dynastyAtActStart, finalDynastyDrop, taipingPresetAt, type FactionActDef } from '../core/factionHealth';
+import { dynastyAfterCleared, dynastyAtActEnd, dynastyAtActStart, dynastyPresetAt, finalDynastyDrop, taipingPresetAt, type FactionActDef } from '../core/factionHealth';
 import {
   knockScale,
   nextBossShakeReadyAt,
@@ -66,7 +66,7 @@ import { DialogueBox } from '../systems/DialogueBox';
 import { hideBark, hideDialogue, hideFloat, hideNotice, hideOverlay, hideTitle, hideToast, moveFloat, prefetchPortraits, showFloat, showNotice, showOverlay } from '../systems/DomUi';
 import { MapRenderer } from '../gfx/MapRenderer';
 import { backdropImage, horizonImage, HORIZON_H } from '../gfx/Backdrop';
-import { INTRO_LAYOUT, introKindOf } from '../core/introCard';
+import { INTRO_LAYOUT, introKindOf, type IntroKind } from '../core/introCard';
 import {
   CARD_HINT_ARMED,
   CARD_HINT_IDLE,
@@ -330,6 +330,8 @@ export class LevelScene extends Phaser.Scene {
   /** 第三幕氛围层的对象。它们不进 worldObjects（否则会被当成可交互物），
    *  所以 buildWorld 重入时必须自己先销毁，不然每换一张图就多蒙一层黑。 */
   private atmosphereObjects: Phaser.GameObjects.GameObject[] = [];
+  /** 地图顶带的远景条 + 它脚下的渐变暗影。同样不进 worldObjects，换图 / 收世界时自己清。 */
+  private horizonParts: Phaser.GameObjects.GameObject[] = [];
   /** 关卡载入提示（「载入中……」）。只在数据拉取期间存在；用 this 持有引用，
    *  防止场景复用同一实例时并发 boot 留下孤儿文字，也便于 SHUTDOWN 兜底销毁。 */
   private loadingLabel: Phaser.GameObjects.Text | null = null;
@@ -1625,13 +1627,24 @@ export class LevelScene extends Phaser.Scene {
       // 底图跟着「这一关在哪儿」走（v3.23）：虎门 / 黄海是海面，仍用舰队全景；
       // 天京事变（tp_city）与天京陷落（tp_battlefield）换成开场卡那张城池 / 城破图，
       // 否则陆上的事变背后停着一排炮舰（甲方截图）。
-      kind: introKindOf(this.node?.map_ref ?? this.map?.def.id),
+      //
+      // v4.4：无地图节点（抉择 / 过场）的 `map_ref` 是 null，得再退到 `backdrop_map`
+      //（马关条约背后是黄海、六君子的选择背后是北京胡同）；数据里写死 `drop_cinema_kind`
+      // 的优先（清帝退位发生在北京，节点布景却还是武昌的衙门）。
+      kind: (typeof p.drop_cinema_kind === 'string'
+        ? p.drop_cinema_kind
+        : introKindOf(this.node?.map_ref ?? this.node?.backdrop_map ?? this.map?.def.id)) as IntroKind,
       onDone: () => {
         this.breachCinema = null;
         onDone();
       },
     };
     this.breachCinema?.destroyAll();
+    // v4.4：无地图节点（《南京条约》/ 马关 / 六君子 / 清帝退位）只有一层
+    // `cutsceneBackdrop` 地图布景；演出自带整屏底图，这层布景留着会从演出底图
+    // 的缝里透出来（实拍里「南京条约」四个字背后浮着一张城防格子图）。
+    // 有地图的战斗关卡 `cutsceneBackdrop` 是 null，这里不会误删战场。
+    this.clearBackdrop();
     this.breachCinema = new DefeatCinematic(this);
     this.breachCinema.play(opts);
     // 演出期间 `updateWorld` 靠 `mode === 'cutscene'` 停住，不需要额外闸门
@@ -1665,8 +1678,9 @@ export class LevelScene extends Phaser.Scene {
     const nodeDefs = this.act.nodes.map((id) => this.bundle.nodes.find((n) => n.id === id) ?? { params: {} });
     const taipingBefore = taipingPresetAt(this.act, nodeDefs, this.nodeIndex - 1);
     const taipingAfter = taipingPresetAt(this.act, nodeDefs, this.nodeIndex);
-    const dynastyBefore = dynastyAtActStart(this.chapterActs, this.act.id);
-    const dynastyAfter = dynastyAtActEnd(this.chapterActs, this.act.id);
+    // v4.4：国运与结算演出统一走节点级预设（`dynastyPresetAt`），战败链与结算不再各算各的
+    const dynastyBefore = dynastyPresetAt(this.chapterActs, this.act, nodeDefs, this.nodeIndex - 1) ?? 0;
+    const dynastyAfter = dynastyPresetAt(this.chapterActs, this.act, nodeDefs, this.nodeIndex) ?? 0;
 
     this.showCard(title, lines, () => {
       this.showCard(treatyTitle, treaty, () => {
@@ -2496,7 +2510,7 @@ export class LevelScene extends Phaser.Scene {
     const overlay = this.add.container(0, 0).setDepth(DEPTH.overlay).setScrollFactor(0);
     overlay.add(
       this.add
-        .rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 0.9)
+        .rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 0.98)
         .setScrollFactor(0)
         .setInteractive(),
     );
@@ -2570,13 +2584,13 @@ export class LevelScene extends Phaser.Scene {
       );
       this.tweens.add({
         targets: fill,
-        width: Math.max(1, (barW * r.after) / max),
+        width: (barW * r.after) / max,
         // 清零那一条慢一点：最后一段血要看得见它是怎么没的
         duration: r.after <= 0 ? 1400 : 900,
         delay: 260 + i * 160,
         ease: 'Quad.easeInOut',
         onComplete: () => {
-          if (r.after <= 0) fill.setFillStyle(PALETTE.greyPlum);
+          if (r.after <= 0) fill.setFillStyle(PALETTE.greyPlum).setVisible(false);
         },
       });
     });
@@ -2693,8 +2707,11 @@ export class LevelScene extends Phaser.Scene {
     if (mapRef && (!this.map || this.map.def.id !== mapRef)) {
       this.clearWorldObjects();
       await this.buildWorld(mapRef);
-    } else if (!mapRef && node.backdrop_map) {
-      void this.showBackdrop(node.backdrop_map);
+    } else if (!mapRef) {
+      // 无地图节点（过场 / 抉择）：上一关的世界必须整个收掉，否则布景铺不上
+      //（`showBackdrop()` 见到 `this.map` 还在就直接 return），屏幕上会停着上一场的战场。
+      this.teardownWorld();
+      if (node.backdrop_map) void this.showBackdrop(node.backdrop_map);
     }
 
     this.carrying = false;
@@ -2850,6 +2867,53 @@ export class LevelScene extends Phaser.Scene {
     this.cutsceneBackdrop = new MapRenderer(this, def);
   }
 
+  /** 收掉地图顶带的远景条与渐变暗影（它们直接挂在显示列表上，没人替我们清）。 */
+  private clearHorizonParts(): void {
+    for (const o of this.horizonParts) o.destroy();
+    this.horizonParts = [];
+  }
+
+  /**
+   * 收掉上一关的整个世界（地图 / 小人 / 布景 / 远景），给「无地图节点」腾地方。
+   *
+   * 为什么要收：过场 / 抉择节点的 `map_ref` 是 null，`showBackdrop()` 里有一句
+   * `if (this.map || this.node?.map_ref) return;` —— 只要上一关的地图还在，
+   * 布景就永远不会铺上，屏幕上停着上一场的战场。甲方截图里「马关条约」的抉择页
+   * 背后是黄海海战的甲板、还站着小人，就是这条。
+   *
+   * 收干净之后 `updateWorld()` 会走「没有世界」那条早退分支（对白照常推进），
+   * 下一个有地图的节点由 `buildWorld()` 重新建小人并套上装备。
+   */
+  private teardownWorld(): void {
+    this.clearWorldObjects();
+    this.atmosphereObjects.forEach((o) => o.destroy());
+    this.atmosphereObjects = [];
+    this.crowdSprites.forEach((s) => {
+      this.tweens.killTweensOf(s);
+      s.destroy();
+    });
+    this.crowdSprites = [];
+    this.crowdSolids.clear();
+    this.propSprites.forEach((p) => p.img.destroy());
+    this.propSprites = [];
+    this.floorItems.forEach((f) => this.destroyFloorItem(f));
+    this.floorItems = [];
+    this.clearHorizonParts();
+    this.seaTiles.clear();
+    this.stopOpiumSmoke?.();
+    this.stopOpiumSmoke = null;
+    this.map?.destroy();
+    this.map = null;
+    if (this.player) {
+      this.tweens.killTweensOf(this.player.rig);
+      this.player.rig.destroy();
+      this.player = null as unknown as Player;
+    }
+    this.camFollow = null;
+    this.cameras.main.stopFollow();
+    this.cameras.main.setScroll(0, 0);
+  }
+
   private async buildWorld(mapId: string): Promise<void> {
     // 重入保护：`buildWorld` 是 async，第一行就在等 `loadMap`。
     // 如果这期间又有人调了一次（切节点 / 重进关卡撞在一起），两个执行流会各自往下跑，
@@ -2885,6 +2949,9 @@ export class LevelScene extends Phaser.Scene {
     this.propSprites = [];
     this.floorItems.forEach((f) => this.destroyFloorItem(f));
     this.floorItems = [];
+    // 远景条与它脚下的渐变暗影是直接 add 到显示列表的（不进 worldObjects / atmosphereObjects），
+    // 换图 / 收掉世界时要自己收：留着的话，下一张图那条透明的天空带里会透出上一关的远景。
+    this.clearHorizonParts();
 
     this.map = new MapRenderer(this, def);
     // 海水当碰撞格：船把海面推过来之后，玩家与敌人都不能站进去
@@ -2913,13 +2980,17 @@ export class LevelScene extends Phaser.Scene {
         def.tileset === TP_TILESET_ID ? 'cityfall'
           : (atmosphereEnabled(this.act?.id) && def.tileset === SEA_TILESET_ID) ? 'jiawu'
             : 'dusk';
-      horizonImage(this, DEPTH.ground - 1, horizonPrefer, ZOOM).setScrollFactor(0).setPosition(-(VIEW_W * (ZOOM - 1)) / 2, 0);
+      const horizon = horizonImage(this, DEPTH.ground - 1, horizonPrefer, ZOOM)
+        .setScrollFactor(0)
+        .setPosition(-(VIEW_W * (ZOOM - 1)) / 2, 0);
+      this.horizonParts.push(horizon);
       // 海面与石台的交界：铺一层很淡的暗影，让「海在远处、台子在前」有纵深。
       // 没有这层的话，海平线与第一行地砖是一条刀刃般的硬线，看着像两张图上下拼接。
       // 注意**只压在海这一侧**（bandBottom 之上），不能越过 bandBottom：
       // 越过去就会把战场第一行地砖也压暗，读成「地砖上有一道黑边」——第一版就是这么错的。
       const bandBottom = Math.min(VIEW_H, HORIZON_H * ZOOM);
       const fade = this.add.graphics().setDepth(DEPTH.ground).setScrollFactor(0);
+      this.horizonParts.push(fade);
       for (let i = 0; i < 8; i++) {
         fade.fillStyle(PALETTE.ink, 0.06 + i * 0.03);
         fade.fillRect(0, bandBottom - 8 + i, VIEW_W, 1);
@@ -4863,10 +4934,26 @@ export class LevelScene extends Phaser.Scene {
     };
     const options = params.options ?? [];
     const mustPick = params.must_pick ?? 0;
+    // 数据缺了选项（少写一个字段 / 节点被改成无选项）时绝不能停在这一页：
+    // 面板是空的，玩家点不到任何东西，暂停菜单之外整局就卡死了。
+    // 直接按「没有抉择」结算，让这一场照常走完。
+    if (options.length === 0) {
+      console.error(`[choice] 节点 ${this.node?.id} 没有 options，跳过抉择直接结算`);
+      setInputEnabled(true);
+      this.completeNode(true);
+      return;
+    }
 
-    const overlay = this.add.container(0, 0).setDepth(DEPTH.overlay);
+    // 整屏面板必须钉在屏幕上：容器与每个子对象都要 `setScrollFactor(0)`
+    //（`showCard` / `showFactionDrop` 都是这么写的）。抉择节点没有自己的地图，
+    // 相机可能还停在上一关的滚动位置上，缺了这一句面板会被画到屏幕外——
+    // 表现就是「目标条写着抉择，屏幕上却什么都没有」。
+    const overlay = this.add.container(0, 0).setDepth(DEPTH.overlay).setScrollFactor(0);
     overlay.add(
-      this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 0.94).setOrigin(0.5),
+      this.add
+        .rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 0.94)
+        .setOrigin(0.5)
+        .setScrollFactor(0),
     );
 
     // 抉择是整屏面板：左上角的战役条 / 清王朝条属于 UIScene（画在 LevelScene 之上的
@@ -4887,7 +4974,8 @@ export class LevelScene extends Phaser.Scene {
         wordWrap: { width: VIEW_W - 56 },
         lineSpacing: 4,
       })
-      .setOrigin(0.5, 0);
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0);
     overlay.add(promptText);
 
     // ── 选项：逐个量高度（长选项换行后底板跟着变高），从上往下顺序堆叠。
@@ -4906,10 +4994,11 @@ export class LevelScene extends Phaser.Scene {
         lineSpacing: 3,
       });
       const h = Math.ceil(label.height) + 10;
-      label.setY(y + (h - label.height) / 2);
+      label.setY(y + (h - label.height) / 2).setScrollFactor(0);
       const rect = this.add
         .rectangle(VIEW_W / 2, y + h / 2, panelW, h, PALETTE.plumMid, 0.95)
         .setStrokeStyle(1, PALETTE.greyPlum)
+        .setScrollFactor(0)
         .setInteractive({ useHandCursor: true });
       overlay.add(rect);
       overlay.add(label);
@@ -4927,7 +5016,8 @@ export class LevelScene extends Phaser.Scene {
         wordWrap: { width: VIEW_W - 56 },
         lineSpacing: 3,
       })
-      .setOrigin(0.5, 0);
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0);
     overlay.add(resultText);
 
     setInputEnabled(false);
@@ -4942,7 +5032,10 @@ export class LevelScene extends Phaser.Scene {
           overlay.destroy();
           setInputEnabled(true);
           setHudVisible(true);
-          this.completeNode();
+          // 走 force：抉择节点上 `nodeBusy` 理论上早就是 false，但只要有别的路径把它
+          // 立着（上一关的收尾、终局演出、探针跳节点），普通 completeNode() 会**静默
+          // 直接 return** —— 面板已经销毁、HUD 已经放回去，画面上什么都不剩，游戏就停在这一页。
+          this.completeNode(true);
         });
       } else {
         // 选错不锁死：显示后果，再给一次机会
@@ -6851,18 +6944,28 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /**
-   * 天京事变那一下：太平军血条往下掉，清王朝一格没动。
+   * 结算演出：这一场打完之后「定格 → 拉远 → 炮响 → 大字 → 阵营血条」。
    *
    * 甲方要求「血条减少要有鸦片战争失败的那个结尾特效」，所以演出直接复用
-   * `DefeatCinematic`（定格 → 拉远 → 炮响 → 大字 → 血条横条），只是文案换成事变。
+   * `DefeatCinematic`（城破同款），只是文案与血条换成这一场自己的。
    * 数据在节点 `params` 里：
-   *   `taiping_after`     —— 掉到几（绝对值）
-   *   `drop_cinema_*`     —— 大字、副行、落款
+   *   `taiping_after`     —— 太平军掉到几（绝对值）
+   *   `dynasty_delta`     —— 这一场动了国运（只当标记用，数值走 `dynasty_after` 预设）
+   *   `dynasty_after`     —— 国运掉到几（绝对值，节点级预设）
+   *   `settle`            —— 两条血条都没变，但这一场仍要一段结算演出
+   *   `drop_cinema_*`     —— 大字、副行、落款（缺省回落 `breach_*`）
+   *   `drop_cinema_kind`  —— 底图用哪张（缺省按地图 id 推）
    *   `drop_note_*`       —— 血条卡之后那段结论文案
+   *
+   * v4.4：洋务运动之后每一幕都有两场要收口（战场上的败仗 + 幕末的条约 / 政变 / 退位），
+   * 以前只有带 `taiping_after` 的节点会演，第三、四、五幕整幕没有结算动画。
    */
   private playNodeFactionDrop(next: () => void): void {
     const p = this.node?.params ?? {};
-    if (typeof p.taiping_after !== 'number') {
+    // 闸门：动了太平军 / 动了国运 / 数据显式要求一段演出，三者之一才演。
+    const wantsSettle =
+      typeof p.taiping_after === 'number' || typeof p.dynasty_delta === 'number' || p.settle === true;
+    if (!wantsSettle) {
       next();
       return;
     }
@@ -6875,7 +6978,18 @@ export class LevelScene extends Phaser.Scene {
     const nodeDefs = this.act.nodes.map((id) => this.bundle.nodes.find((n) => n.id === id) ?? { params: {} });
     const before = taipingPresetAt(this.act, nodeDefs, this.nodeIndex - 1);
     const after = taipingPresetAt(this.act, nodeDefs, this.nodeIndex);
-    if (before === undefined || after === undefined || before === after) {
+    // 国运走节点级预设（v4.4）：一场里掉多少由 `dynasty_after` 说了算，
+    // 幕末那一关必须掉到 `ActDef.dynasty_after`，否则进下一幕血条会倒涨。
+    const dynastyBefore = dynastyPresetAt(this.chapterActs, this.act, nodeDefs, this.nodeIndex - 1);
+    const dynastyAfter = dynastyPresetAt(this.chapterActs, this.act, nodeDefs, this.nodeIndex);
+    const taipingMoves = before !== undefined && after !== undefined && before !== after;
+    const dynastyMoves =
+      typeof p.dynasty_delta === 'number' &&
+      dynastyBefore !== undefined &&
+      dynastyAfter !== undefined &&
+      dynastyBefore !== dynastyAfter;
+    // 两条血条都没动、也没显式要演出：直接过，别为了一个「未变」卡住玩家
+    if (!taipingMoves && !dynastyMoves && p.settle !== true) {
       next();
       return;
     }
@@ -6895,29 +7009,36 @@ export class LevelScene extends Phaser.Scene {
       },
       () => {
         this.factionDropFor = this.node?.id ?? null;
-        const rows = [
-          { label: TAIPING_NAME, before, after, color: PALETTE.red, max: TAIPING_MAX },
-        ] as { label: string; before: number; after: number; color: number; max: number }[];
+        const rows = [] as { label: string; before: number; after: number; color: number; max: number }[];
+        if (before !== undefined && after !== undefined) {
+          rows.push({ label: TAIPING_NAME, before, after, color: PALETTE.red, max: TAIPING_MAX });
+        }
         // 这一场真的动了国运（`dynasty_delta`）就把清王朝那一行也画出来，
         // 否则 `drop_note_lines` 里「清王朝也掉了一格」这句话没有对应的画面。
         // 天京事变那几场没有 `dynasty_delta`，内讧只掉太平军 —— 不画。
         if (typeof p.dynasty_delta === 'number') {
           rows.push({
             label: '清王朝',
-            before: dynastyAtActStart(this.chapterActs, this.act.id),
-            after: dynastyAtActEnd(this.chapterActs, this.act.id),
+            before: dynastyBefore ?? dynastyAtActStart(this.chapterActs, this.act.id),
+            after: dynastyAfter ?? dynastyAtActEnd(this.chapterActs, this.act.id),
             color: PALETTE.redBright,
             max: DYNASTY_MAX,
           });
         }
-        this.showFactionDrop(
-          rows,
-          {
-            title: String(p.drop_note_title ?? '这一夜之后'),
-            lines: (p.drop_note_lines as string[] | undefined) ?? ['自己人杀自己人，杀掉的是一支军队的元气。'],
-          },
-          next,
-        );
+        const note = {
+          title: String(p.drop_note_title ?? '这一夜之后'),
+          lines: (p.drop_note_lines as string[] | undefined) ?? ['自己人杀自己人，杀掉的是一支军队的元气。'],
+        };
+        // 一行血条都没有（例如只写了 `settle` 的过场收尾）：直接给结论文案，
+        // 不走 `showFactionDrop()` —— 它没有行可画会直接跳过，卡片也就没了。
+        if (rows.length === 0) {
+          this.showCard(note.title, note.lines, () => {
+            setHudVisible(true);
+            next();
+          });
+          return;
+        }
+        this.showFactionDrop(rows, note, next);
       },
     );
   }
@@ -6993,7 +7114,24 @@ export class LevelScene extends Phaser.Scene {
    * 演出对象全部挂在局部 container，结束即 destroy；存档一个字不动。
    */
   private playFinaleBloodDrop(next: () => void): void {
-    const { before, after } = finalDynastyDrop(this.chapterActs, this.act.id);
+    const fallback = finalDynastyDrop(this.chapterActs, this.act.id);
+    // v4.4：清帝退位那一场的结算已经把国运演到 0 了，终局这一拍就不能再从幕首刻度
+    // 重新掉一次（同一段「清零」演两遍）。起点改读节点级预设：已经归零就只是把
+    // 「清王朝 0 / 100 · 宣统帝退位」这块收卷牌立起来，白闪与震屏照旧。
+    const nodeDefs = this.act.nodes.map((id) => this.bundle.nodes.find((n) => n.id === id) ?? { params: {} });
+    const preset = dynastyPresetAt(this.chapterActs, this.act, nodeDefs, this.nodeIndex);
+    const before = preset ?? fallback.before;
+    const after = fallback.after;
+
+    // v4.4：清帝退位那一场的结算（12 → 0）已经把「国运清零」演完了，结局卡开头
+    // 自己还有一次金色白闪 + 震屏。这里若再立一块 0 / 100 的收卷牌，就是同一件事
+    // 在四秒里说三遍（战报 → 收卷牌 → 结局卡），读起来像两段动画抢同一拍。
+    // 兼容的做法：已经归零就直接交给结局卡，只留 320ms 让上一张史料卡淡干净。
+    if (before <= 0 && after <= 0) {
+      this.time.delayedCall(320, next);
+      return;
+    }
+
     const drop = this.add.container(0, 0).setDepth(DEPTH.overlay + 6).setScrollFactor(0);
     // 全不透明收卷底板：与结局卡同口径，别漏出下层关卡的红色按钮框。
     drop.add(this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, PALETTE.ink, 1));
@@ -7041,7 +7179,7 @@ export class LevelScene extends Phaser.Scene {
     const dropMs = 1700;
     this.tweens.add({
       targets: fill,
-      width: Math.max(1, (barW * after) / DYNASTY_MAX),
+      width: (barW * after) / DYNASTY_MAX,
       duration: dropMs,
       ease: 'Quad.easeInOut',
       onUpdate: () => {
@@ -7049,7 +7187,7 @@ export class LevelScene extends Phaser.Scene {
         number.setText(`清王朝 ${now} / ${DYNASTY_MAX}`);
       },
       onComplete: () => {
-        fill.setFillStyle(PALETTE.greyPlum);
+        fill.setFillStyle(PALETTE.greyPlum).setVisible(false);
         number.setText('清王朝 0 / 100').setColor('#E85C4A');
         caption.setText('1912 年 2 月 12 日 · 宣统帝退位').setColor('#F2EDE4');
         // 归零那一下：白闪 + 震屏，落点在血条上而不是切场景（不切 alive、不触发战败链）。
@@ -7717,13 +7855,19 @@ export class LevelScene extends Phaser.Scene {
   private pushHud(): void {
     if (!this.player) return;
     const w = this.player.weapon as WeaponDef;
+    const nodeDefs = this.act?.nodes.map((id) => this.bundle.nodes.find((n) => n.id === id) ?? { params: {} }) ?? [];
     // 预设血条：只读幕 / 节点配置与成就，不读也不写 progress.dynasty / taiping。
     // 同一幕第一次进和第 N 次重进拿到同一个数；副本没有 ActDef，用长廊那档刻度。
+    //
+    // v4.4：两条血条都取「这一场开打之前」的预设（`nodeIndex - 1`），结算演出里才掉。
+    // 以前取的是「这一场打完之后」的值，于是血条在开战前就已经掉完了，
+    // 结算动画再演一遍只是把同一个数字再画一次，玩家看不出这一仗赔了多少。
+    const settledIndex = this.nodeIndex - 1;
     const dynasty = this.act
-      ? dynastyAtActStart(this.chapterActs, this.act.id)
+      ? dynastyPresetAt(this.chapterActs, this.act, nodeDefs, settledIndex) ??
+        dynastyAtActStart(this.chapterActs, this.act.id)
       : dynastyAfterCleared(this.chapterActs, this.save.achievements);
-    const nodeDefs = this.act?.nodes.map((id) => this.bundle.nodes.find((n) => n.id === id) ?? { params: {} }) ?? [];
-    const taiping = taipingPresetAt(this.act, nodeDefs, this.nodeIndex);
+    const taiping = taipingPresetAt(this.act, nodeDefs, settledIndex);
     emitHud({
       hp: this.player.hp,
       maxHp: this.player.maxHp,

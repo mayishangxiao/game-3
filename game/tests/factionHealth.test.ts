@@ -99,11 +99,13 @@ describe('core/factionHealth：太平军预设值', () => {
     expect(taipingPresetAt(null, [], 0)).toBeUndefined();
   });
 
-  it('第二幕按节点配置走 100 → 55 → 0，重算多次结果一致', () => {
+  it('第二幕按节点配置走 100 → 85 → 70 → 55 → 0（内讧三场逐场掉血），重算多次结果一致', () => {
     const act = acts[1];
     const nodes = nodesOf(act);
     const seq = nodes.map((_, i) => taipingPresetAt(act, nodes, i));
-    expect(seq).toEqual([100, 100, 100, 55, 0]);
+    // v4.4：天京事变 ①②③ 各掉一截（85 / 70 / 55），以前只有 ③ 写 taiping_after，
+    // 头两场打完没有任何结算动画，太平军血条也从 100 直接跳到 55。
+    expect(seq).toEqual([100, 85, 70, 55, 0]);
     expect(taipingPresetAt(act, nodes, nodes.length + 5)).toBe(act.taiping_after);
     expect(nodes.map((_, i) => taipingPresetAt(act, nodes, i))).toEqual(seq);
   });
