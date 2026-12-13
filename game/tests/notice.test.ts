@@ -17,6 +17,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   NOTICE_BLAST,
+  NOTICE_COMBAT,
+  NOTICE_CONTROLS,
   NOTICE_CRATE,
   NOTICE_YANGWU,
   dungeonNoticeKey,
@@ -52,7 +54,11 @@ describe('存档判据：同一条说明只发一次', () => {
     expect(markNoticeSeen(save, NOTICE_YANGWU)).toBe(true);
     expect(markNoticeSeen(save, NOTICE_CRATE)).toBe(true);
     expect(markNoticeSeen(save, NOTICE_BLAST)).toBe(true);
+    expect(markNoticeSeen(save, NOTICE_CONTROLS)).toBe(true);
+    expect(markNoticeSeen(save, NOTICE_COMBAT)).toBe(true);
     expect(markNoticeSeen(save, NOTICE_YANGWU)).toBe(false);
+    expect(markNoticeSeen(save, NOTICE_CONTROLS)).toBe(false);
+    expect(markNoticeSeen(save, NOTICE_COMBAT)).toBe(false);
   });
 
   it('副本简介按副本各自记，互不覆盖', () => {
@@ -148,6 +154,20 @@ describe('场景接线：说明只在结算那一刻发一次', () => {
     expect(scene).toContain("emitToast(first ? '被炸到了！看到闪烁就该拉开' : '被炸到了！'");
   });
 
+  it('第一次拿到操作权时教摇杆与按键，且探索 / 战斗各只发一次（v4.5）', () => {
+    expect(scene).toContain('private maybeShowControlsNotice');
+    expect(scene).toContain('this.maybeShowControlsNotice();');
+    expect(scene).toContain('noticeSeen(this.save, key)');
+    expect(scene).toContain('const key = combat ? NOTICE_COMBAT : NOTICE_CONTROLS;');
+    expect(scene).toContain('左侧摇杆移动，右下「查」搬箱、和人说话。');
+    expect(scene).toContain('左侧摇杆移动，右下「攻」出手、「闪」翻滚。');
+    // 必须在「对白 / 开场卡都关掉」之后才发，不能压住第一句台词
+    const gate = scene.indexOf('if (this.introOpen || this.upgradeOpen) return;');
+    const call = scene.indexOf('this.maybeShowControlsNotice();');
+    expect(gate).toBeGreaterThan(0);
+    expect(call).toBeGreaterThan(gate);
+  });
+
   it('被弹回岸上的那句也有节流，不会每帧刷', () => {
     expect(scene).toContain('if (this.time.now >= this.seaEjectHintAt)');
     expect(scene).toContain('this.seaEjectHintAt = this.time.now + 8000');
@@ -160,5 +180,8 @@ describe('场景接线：说明只在结算那一刻发一次', () => {
     expect(scene.match(/hideNotice\(\);/g)?.length).toBeGreaterThanOrEqual(4);
     const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
     expect(html).toContain('id="dom-notice"');
+    // v4.5：hideOverlay() 的反向白名单必须保留 #dom-notice，
+    // 否则节点被 remove 后模块缓存变成游离引用，后面所有说明都写进文档外。
+    expect(dom).toContain(':not(#dom-notice)');
   });
 });

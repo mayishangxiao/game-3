@@ -142,10 +142,13 @@ import { eraSkinOf, localizeEraText } from '../core/eraText';
 import { addKnowledge, addToBag, markNodeDone, unlockWeapon } from '../core/SaveManager';
 import {
   NOTICE_BLAST,
+  NOTICE_COMBAT,
+  NOTICE_CONTROLS,
   NOTICE_CRATE,
   NOTICE_YANGWU,
   dungeonNoticeKey,
   markNoticeSeen,
+  noticeSeen,
 } from '../core/notice';
 import {
   DYNASTY_MAX,
@@ -7421,6 +7424,37 @@ export class LevelScene extends Phaser.Scene {
     emitToast('援军赶到', 1200);
   }
 
+  /**
+   * 第一次真正拿到操作权时，教一次摇杆与按键（v4.5）。
+   *
+   * 为什么不在 `startNodeInner` 里发：那里对白/情境卡还没读完，说明会被对话框压住；
+   * 放在 `updateWorld` 里、对白与卡片都关掉之后再发，玩家看到说明的同一刻就能动手。
+   * 探索与战斗各一条：探索教「查」和金色标记，战斗教「攻/闪/炮」和红圈。
+   * 与其它系统说明共用 `core/notice.ts` 的一次性判据，重打不念第二遍。
+   */
+  private maybeShowControlsNotice(): void {
+    if (this.mode !== 'explore' && this.mode !== 'combat' && this.mode !== 'escort') return;
+    if (!this.player || !this.player.alive) return;
+    const combat = this.mode !== 'explore';
+    const key = combat ? NOTICE_COMBAT : NOTICE_CONTROLS;
+    if (noticeSeen(this.save, key)) return;
+    const shown = combat
+      ? showNotice(
+          '操作 · 战斗',
+          ['左侧摇杆移动，右下「攻」出手、「闪」翻滚。', '「炮」有冷却；地上红圈亮起就往外走。'],
+          7000,
+        )
+      : showNotice(
+          '操作 · 探索',
+          ['左侧摇杆移动，右下「查」搬箱、和人说话。', '箱子头顶有金色标记；搬完 8 箱才算过。'],
+          7000,
+        );
+    // DOM 还没挂好时 showNotice 返回 false：这次不算「看过」，下一帧继续试。
+    if (!shown) return;
+    if (!markNoticeSeen(this.save, key)) return;
+    schedulePersist();
+  }
+
   private updateWorld(_time: number, delta: number): void {
     // 换武器面板放在最前面：即便切节点把 player / map 清掉了，也要先把面板收干净。
     // 每帧复检门禁，节点完成、副本结算、战败、切节点、阵亡都会让它失效 → 自动收起。
@@ -7490,6 +7524,9 @@ export class LevelScene extends Phaser.Scene {
     // `upgradeOpen` 已经包含在 `introOpen` 里，这里显式并上是为了让「强化卡也冻结」
     // 在代码里一眼可见——两个标志分别表示「卡片开着」和「卡片是强化卡」。
     if (this.introOpen || this.upgradeOpen) return;
+
+    // 对白、开场卡都关掉、玩家真正能动的一帧，才发一次操作说明（v4.5）。
+    this.maybeShowControlsNotice();
 
     // 经营模式是纯界面，不需要世界逻辑
     if (this.mode === 'management') {

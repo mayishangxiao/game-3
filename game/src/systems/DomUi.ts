@@ -281,14 +281,28 @@ export function hideToast(): void {
 /* ==================== 一次性系统说明（v4.2） ==================== */
 
 /**
+ * 说明层的三个节点。
+ *
+ * `ensure()` 只在第一次调用时缓存一次；如果那一拍 `#dom-ui` 还没被挂进文档
+ * （或节点被重建），缓存就会一直是 null，后面所有 `showNotice()` 都静默返回。
+ * v4.5 实拍就撞上了：存档键写进去了，屏幕上却没有说明。这里按 id 兜底重查一次。
+ */
+function ensureNoticeNodes(): void {
+  ensure();
+  if (!notice) notice = (ui?.querySelector('#dom-notice') ?? document.getElementById('dom-notice')) as HTMLDivElement | null;
+  if (!noticeTitle) noticeTitle = (ui?.querySelector('#dom-notice-title') ?? document.getElementById('dom-notice-title')) as HTMLDivElement | null;
+  if (!noticeBody) noticeBody = (ui?.querySelector('#dom-notice-body') ?? document.getElementById('dom-notice-body')) as HTMLDivElement | null;
+}
+
+/**
  * 发一次系统说明（多行，停留 ms 毫秒后自动消失）。
  *
  * 只负责显示；「同一个存档只发一次」由调用方走 `core/notice.ts` 的
  * `markNoticeSeen()` 判，**不要**在这里做去重——这一层不知道存档，也不该知道。
  */
-export function showNotice(title: string, lines: readonly string[], ms = 7000): void {
-  ensure();
-  if (!notice || !noticeBody || !noticeTitle) return;
+export function showNotice(title: string, lines: readonly string[], ms = 7000): boolean {
+  ensureNoticeNodes();
+  if (!notice || !noticeBody || !noticeTitle) return false;
   noticeTitle.textContent = title;
   noticeBody.textContent = lines.join('\n');
   notice.style.display = 'block';
@@ -296,11 +310,12 @@ export function showNotice(title: string, lines: readonly string[], ms = 7000): 
   noticeTimer = window.setTimeout(() => {
     if (notice) notice.style.display = 'none';
   }, ms);
+  return true;
 }
 
 /** 立刻收掉系统说明（进全屏面板 / 离场时调，别让它飘到下一关的卡面上） */
 export function hideNotice(): void {
-  ensure();
+  ensureNoticeNodes();
   if (noticeTimer) window.clearTimeout(noticeTimer);
   noticeTimer = null;
   if (!notice) return;
@@ -439,10 +454,12 @@ export function hideOverlay(): void {
   // 但只有两块底板画在 canvas 上、字必须常驻。早期这个反向白名单漏掉它们，
   // 进战斗关开场卡 / 关暂停 / 换节点时调 hideOverlay() 会把两行字一起 remove，
   // 只剩右上角两个空框。带 data-dom-ui-persist 的一律保留，两个 id 再兜一层底。
+  // v4.5：`#dom-notice` 也必须保留——它被 remove 之后模块里缓存的引用变成游离节点，
+  // 之后所有 showNotice() 都写进一个不在文档里的 div，屏幕上永远看不到。
   document
     .querySelectorAll(
       '#dom-ui > div:not(#dom-title):not(#dom-dialogue):not(#dom-hud):not(#dom-toast):not(#dom-overlay):not(#dom-float):not(#dom-pause-screen)' +
-        ':not(#dom-pause-btn):not(#dom-bag-btn):not(#dom-hud-buttons):not([data-dom-ui-persist])',
+        ':not(#dom-notice):not(#dom-pause-btn):not(#dom-bag-btn):not(#dom-hud-buttons):not([data-dom-ui-persist])',
     )
     .forEach((el) => el.remove());
 }
@@ -506,4 +523,20 @@ function scalePauseScreen(): void {
   pauseBox.style.height = '270px';
   pauseBox.style.transform = `scale(${s})`;
   pauseBox.style.transformOrigin = 'top left';
+}
+
+// E2E / 探针入口：一次性说明层是 DOM 浮层，截图之外没有别的办法确认它真的写进了文档。
+// 与 `__dshTitle` / `__dshLevel` 同性质，只在浏览器里挂，不影响逻辑。
+if (typeof window !== 'undefined') {
+  (window as unknown as { __dshNotice?: unknown }).__dshNotice = {
+    show: showNotice,
+    hide: hideNotice,
+    state: () => ({
+      connected: !!notice?.isConnected,
+      same: notice === document.getElementById('dom-notice'),
+      parent: notice?.parentElement?.id ?? null,
+      display: notice?.style.display ?? null,
+      title: noticeTitle?.textContent ?? null,
+    }),
+  };
 }

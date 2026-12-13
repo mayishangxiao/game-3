@@ -14,6 +14,10 @@
 
 /** 洋务升级（江南制造总局完工）：子弹升级 + 炮不再炸膛，两句一起作为一次系统说明 */
 export const NOTICE_YANGWU = 'yangwu_upgrade';
+/** 第一次真正拿到操作权（探索关）：摇杆 / 查 / 搬箱目标 */
+export const NOTICE_CONTROLS = 'controls_explore';
+/** 第一次真正拿到操作权（战斗关）：攻 / 闪 / 炮 / 红圈 */
+export const NOTICE_COMBAT = 'controls_combat';
 /** 第一次被爆破手 / 落弹炸到时的教学句 */
 export const NOTICE_BLAST = 'blast_hint';
 /** 第一次进搬箱关时的「盯着金色标记」教学句 */

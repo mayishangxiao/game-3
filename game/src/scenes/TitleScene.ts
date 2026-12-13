@@ -33,6 +33,30 @@ function hasProgress(s: SaveData): boolean {
   );
 }
 
+const SAVE_DIALOG_ID = 'dsh-save-dialog';
+/**
+ * 存档面板打开时把标题场景的 Phaser 输入关掉。
+ *
+ * 面板是 DOM 层，但 Phaser 的指针命中是独立于 DOM 的：实拍里点面板上的
+ * 「复制」（屏幕坐标 y≈406）会同时被 Phaser 换算成逻辑坐标 y≈203，正好落在
+ * 底下的「导入存档」按钮上，于是复制一下直接弹出导入面板。面板关闭时恢复。
+ */
+let saveDialogScene: Phaser.Scene | null = null;
+
+/** 关掉存档文本框。存档导出/导入都不再依赖 prompt / 安全上下文剪贴板。 */
+function closeSaveDialog(): void {
+  if (saveDialogScene) {
+    try {
+      saveDialogScene.input.enabled = true;
+    } catch {
+      /* 场景已经销毁，输入插件跟着没了 */
+    }
+    saveDialogScene = null;
+  }
+  document.getElementById(SAVE_DIALOG_ID)?.remove();
+  document.body.style.overflow = '';
+}
+
 export class TitleScene extends Phaser.Scene {
   /** 标题按钮的所有可点对象（E2E 用 titleMenu 拿坐标真点） */
   private titleButtons: Phaser.GameObjects.GameObject[] = [];
@@ -73,7 +97,7 @@ export class TitleScene extends Phaser.Scene {
       .setVisible(false);
 
     this.add
-      .text(cx, 94, '序 章 · 觉 醒 年 代  1840 — 1921', {
+      .text(cx, 94, '序 章 · 觉 醒 年 代  1840 — 1912', {
         fontFamily: FONT_UI,
         fontSize: '11px',
         color: '#C2BCD1',
@@ -127,6 +151,8 @@ export class TitleScene extends Phaser.Scene {
       // 只有「开始游戏」按钮会调 hideTitle()。任何别的离开路径（探针切场景、以后加的
       // 直接续档）都会把标题大字留在屏幕上，压住关卡里的事件条——DOM 层得自己收。
       hideTitle();
+      // 存档文本框挂在 body 上，不随场景销毁；离场必须自己收，否则会盖住关卡。
+      closeSaveDialog();
     });
 
     this.input.keyboard?.on('keydown-ENTER', () => this.startGame(hasProgress(getSave())));
@@ -169,29 +195,11 @@ export class TitleScene extends Phaser.Scene {
     }
     buttons.push({
       label: '导 出 存 档',
-      action: () => {
-        const s = getSave();
-        const str = saveManager.exportString(s);
-        void navigator.clipboard?.writeText(str);
-        emitToast('存档已复制到剪贴板（可粘贴备份）', 2200);
-      },
+      action: () => this.openSaveDialog('export'),
     });
     buttons.push({
       label: '导 入 存 档',
-      action: () => {
-        // 为什么要有这一条：换成另一条隧道/另一个域名，就是一个新的 localStorage，
-        // 存档会「消失」。手机上又没法打开控制台，只能靠导出字符串搬过去。
-        const text = window.prompt('粘贴之前导出的存档字符串');
-        if (!text || !text.trim()) return;
-        try {
-          saveManager.save(saveManager.importString(text, dataLoader.getBalance()));
-          reloadSave();
-          emitToast('存档已导入', 2000);
-          this.buildMenu();
-        } catch (e) {
-          emitToast(e instanceof Error ? e.message : '存档字符串无法识别', 2400);
-        }
-      },
+      action: () => this.openSaveDialog('import'),
     });
 
     buttons.forEach((b, i) => {
@@ -222,6 +230,220 @@ export class TitleScene extends Phaser.Scene {
       label.setInteractive({ useHandCursor: true }).on('pointerdown', press);
       this.titleButtons.push(rect, label);
     });
+  }
+
+  /**
+   * 存档导出 / 导入文本框（v4.5）。
+   *
+   * 为什么不再用 `navigator.clipboard` + `window.prompt`：
+   * 线上是 `http://39.103.58.244`，**非安全上下文里 `navigator.clipboard` 是 undefined**，
+   * 旧代码的 `?.` 会把它静默吞掉，toast 却仍说「已复制」——玩家以为备份成功，其实没有。
+   * `window.prompt` 在微信内置浏览器里也常被拦成 null。这里改为页内 textarea：
+   * 导出时先试 `execCommand('copy')`，失败就把文本留在框里让玩家长按复制；
+   * 导入时直接粘贴，不依赖 prompt，也不依赖 HTTPS。
+   */
+  private openSaveDialog(mode: 'export' | 'import'): void {
+    closeSaveDialog();
+    saveDialogScene = this;
+    this.input.enabled = false;
+
+    const wrap = document.createElement('div');
+    wrap.id = SAVE_DIALOG_ID;
+    wrap.dataset.mode = mode;
+    Object.assign(wrap.style, {
+      position: 'fixed',
+      top: '0',
+      right: '0',
+      bottom: '0',
+      left: '0',
+      zIndex: '10000',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '16px',
+      background: 'rgba(8, 6, 14, 0.86)',
+      fontFamily: '"Microsoft YaHei", "PingFang SC", sans-serif',
+      touchAction: 'manipulation',
+    });
+
+    const box = document.createElement('div');
+    Object.assign(box.style, {
+      width: 'min(92vw, 520px)',
+      maxHeight: '88vh',
+      overflow: 'auto',
+      boxSizing: 'border-box',
+      padding: '16px',
+      background: '#1b1726',
+      border: '1px solid #6b6489',
+      borderRadius: '6px',
+      boxShadow: '0 12px 40px rgba(0,0,0,0.55)',
+    });
+
+    const title = document.createElement('div');
+    title.textContent = mode === 'export' ? '导出存档' : '导入存档';
+    Object.assign(title.style, {
+      color: '#F0C419',
+      fontSize: '16px',
+      fontWeight: 'bold',
+      marginBottom: '8px',
+    });
+
+    const desc = document.createElement('div');
+    desc.textContent =
+      mode === 'export'
+        ? '这串文本就是完整存档。换手机 / 换浏览器时，在「导入存档」里粘贴。'
+        : '把之前导出的存档字符串粘到下面。导入会覆盖当前进度。';
+    Object.assign(desc.style, {
+      color: '#C2BCD1',
+      fontSize: '12px',
+      lineHeight: '1.5',
+      marginBottom: '10px',
+    });
+
+    const area = document.createElement('textarea');
+    area.spellcheck = false;
+    area.autocomplete = 'off';
+    area.setAttribute('autocapitalize', 'off');
+    Object.assign(area.style, {
+      width: '100%',
+      height: '170px',
+      boxSizing: 'border-box',
+      padding: '8px',
+      background: '#0D0B14',
+      color: '#F2EDE4',
+      border: '1px solid #4A4468',
+      borderRadius: '4px',
+      fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+      fontSize: '12px',
+      lineHeight: '1.45',
+      resize: 'vertical',
+    });
+
+    const hint = document.createElement('div');
+    Object.assign(hint.style, {
+      color: '#C2BCD1',
+      fontSize: '12px',
+      lineHeight: '1.5',
+      margin: '8px 0 12px',
+      minHeight: '18px',
+    });
+
+    const row = document.createElement('div');
+    Object.assign(row.style, {
+      display: 'flex',
+      justifyContent: 'flex-end',
+      gap: '8px',
+    });
+
+    const mkButton = (label: string, primary: boolean, action: () => void): HTMLButtonElement => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      Object.assign(b.style, {
+        padding: '9px 16px',
+        minWidth: '84px',
+        borderRadius: '4px',
+        border: '1px solid #0D0B14',
+        background: primary ? '#8C2F39' : '#4A4468',
+        color: '#F2EDE4',
+        fontSize: '14px',
+        cursor: 'pointer',
+        touchAction: 'manipulation',
+      });
+      b.addEventListener('click', action);
+      return b;
+    };
+
+    if (mode === 'export') {
+      area.value = saveManager.exportString(getSave());
+      area.readOnly = true;
+      area.addEventListener('focus', () => area.select());
+      row.append(
+        mkButton('复制', true, () => this.copySaveText(area, hint)),
+        mkButton('关闭', false, closeSaveDialog),
+      );
+      wrap.append(box);
+      box.append(title, desc, area, hint, row);
+      document.body.append(wrap);
+      document.body.style.overflow = 'hidden';
+      // 同步复制：仍处在「导出存档」这次点击的手势里，execCommand 才不会被拒。
+      this.copySaveText(area, hint);
+    } else {
+      area.placeholder = '粘贴以 {"version" 开头的存档字符串';
+      const submit = (): void => {
+        const text = area.value.trim();
+        if (!text) {
+          hint.textContent = '先粘贴存档字符串。';
+          hint.style.color = '#FF9A9A';
+          return;
+        }
+        try {
+          saveManager.save(saveManager.importString(text, dataLoader.getBalance()));
+          reloadSave();
+          closeSaveDialog();
+          emitToast('存档已导入', 2000);
+          this.buildMenu();
+        } catch (e) {
+          hint.textContent = e instanceof Error ? e.message : '存档字符串无法识别';
+          hint.style.color = '#FF9A9A';
+        }
+      };
+      row.append(mkButton('导入', true, submit), mkButton('取消', false, closeSaveDialog));
+      wrap.append(box);
+      box.append(title, desc, area, hint, row);
+      document.body.append(wrap);
+      document.body.style.overflow = 'hidden';
+      area.focus();
+    }
+
+    // 页面里的按键不能再冒到 Phaser 的 window 监听上：标题页的 Enter 会直接开始游戏，
+    // 在文本框里换行/粘贴时绝不能触发。
+    wrap.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSaveDialog();
+      }
+    });
+    wrap.addEventListener('keyup', (e) => e.stopPropagation());
+    wrap.addEventListener('pointerdown', (e) => e.stopPropagation());
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) closeSaveDialog();
+    });
+  }
+
+  /** 先试同步 execCommand，失败再试安全上下文剪贴板，最后让玩家手动复制。 */
+  private copySaveText(area: HTMLTextAreaElement, hint: HTMLDivElement): void {
+    const text = area.value;
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, text.length);
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+    if (copied) {
+      hint.textContent = '已复制到剪贴板。换设备时用「导入存档」粘贴。';
+      hint.style.color = '#9FD39F';
+      return;
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      void navigator.clipboard.writeText(text).then(
+        () => {
+          hint.textContent = '已复制到剪贴板。换设备时用「导入存档」粘贴。';
+          hint.style.color = '#9FD39F';
+        },
+        () => {
+          hint.textContent = '自动复制被浏览器拒绝：请长按上面的文本全选，手动复制。';
+          hint.style.color = '#FFD27A';
+        },
+      );
+      return;
+    }
+    hint.textContent = '浏览器不允许自动复制：请长按上面的文本全选，手动复制。';
+    hint.style.color = '#FFD27A';
   }
 
   /**

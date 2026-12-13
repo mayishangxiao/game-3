@@ -2,6 +2,8 @@
  * 存档系统单元测试 —— 对应设计书 6.8.2 与 6.7.4。
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   addKnowledge,
@@ -215,5 +217,34 @@ describe('slotProgress：五槽位「我还差什么」', () => {
     const p = slotProgress(raw, itemBases);
     expect(Object.keys(p)).toHaveLength(5);
     for (const slot of SLOT_ORDER) expect(p[slot].best).toBeNull();
+  });
+});
+
+describe('标题页存档搬运不依赖安全上下文（v4.5）', () => {
+  const title = readFileSync(join(__dirname, '..', 'src', 'scenes', 'TitleScene.ts'), 'utf8');
+
+  it('导出不再用 `navigator.clipboard?.` 静默吞错，改为页内文本框 + execCommand', () => {
+    expect(title).not.toContain('navigator.clipboard?.writeText');
+    expect(title).toContain('const SAVE_DIALOG_ID =');
+    expect(title).toContain('wrap.id = SAVE_DIALOG_ID');
+    expect(title).toContain("document.execCommand('copy')");
+    expect(title).toContain('请长按上面的文本全选，手动复制');
+  });
+
+  it('导入不再用 window.prompt，改为页内 textarea', () => {
+    expect(title).not.toContain('window.prompt(');
+    expect(title).toContain('document.createElement(\'textarea\')');
+    expect(title).toContain('导入会覆盖当前进度');
+  });
+
+  it('标题年份与本期范围一致：1840—1912，不写 1921', () => {
+    expect(title).toContain('1840 — 1912');
+    expect(title).not.toContain('1840 — 1921');
+  });
+
+  it('面板打开时关掉标题场景输入，避免点在 DOM 上又穿透到下面的按钮', () => {
+    expect(title).toContain('saveDialogScene = this;');
+    expect(title).toContain('this.input.enabled = false;');
+    expect(title).toContain('saveDialogScene.input.enabled = true;');
   });
 });
