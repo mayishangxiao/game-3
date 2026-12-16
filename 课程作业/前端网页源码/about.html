@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>关于 · 觉醒年代项目展示站</title>
+  <meta name="description" content="项目缘起、开发时间线、制作方式与本站说明。">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><span class="dot"></span>觉醒年代 · 项目站</a>
+    <button class="nav-toggle" aria-label="展开菜单" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="nav-links">
+      <a href="index.html">首页</a>
+      <a href="game.html">玩法</a>
+      <a href="tech.html">技术</a>
+      <a href="about.html" class="is-active">关于</a>
+      <a class="nav-cta" href="http://39.103.58.244/game/" target="_blank" rel="noopener">在线试玩</a>
+    </nav>
+  </div>
+</header>
+
+<section class="section" style="border-top:none">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="idx">关于 / ABOUT</span>
+      <h2>为什么做这样一个游戏</h2>
+    </div>
+    <p class="lead reveal">
+      课本上的近代史是一串年份和条约，读起来像账单。做成游戏之后，玩家得亲自把烟箱从海滩上搬走、
+      把每月那点粮草分完、在甲板上躲一轮齐射，才会对“落后就要挨打”这句话有具体的体感。
+      这个项目就是想试着把账单变成经历。
+    </p>
+
+    <div class="grid-2">
+      <div class="reveal">
+        <h3 style="font-family:var(--font-song);font-size:20px;margin-bottom:14px">开发时间线</h3>
+        <ul class="timeline">
+          <li>
+            <time>2026.10 下旬</time>
+            <b>立项与范围收缩</b>
+            <p>把整部近代史砍到只做序章：1840—1912，五幕，一路走到清王朝覆灭。</p>
+          </li>
+          <li>
+            <time>2026.11 上旬</time>
+            <b>数据层与地图管线</b>
+            <p>章节、事件、节点、对话拆成 JSON，地图改成图集驱动，一张图一套瓦片。</p>
+          </li>
+          <li>
+            <time>2026.11 中旬</time>
+            <b>五幕逐幕实现</b>
+            <p>洋务及之后的陆地地图单独做了第三套图集；黄海海战换成纯海洋地图，可走区只剩甲板。</p>
+          </li>
+          <li>
+            <time>2026.11 下旬</time>
+            <b>美术重制</b>
+            <p>34 张人物立绘以林则徐为参考重绘成精细化像素胸像，替换掉早期的 16 色占位图。</p>
+          </li>
+          <li>
+            <time>2026.12 上旬</time>
+            <b>全流程贯通</b>
+            <p>第五幕收尾进终局卡，国运归零才说全篇终；只有一幕结束时不再出现“游戏结束”式台词。</p>
+          </li>
+          <li>
+            <time>2026.12 中旬</time>
+            <b>部署与交付</b>
+            <p>静态产物发布到阿里云 ECS，本展示站随之搭建上线。</p>
+          </li>
+        </ul>
+      </div>
+
+      <div class="reveal">
+        <h3 style="font-family:var(--font-song);font-size:20px;margin-bottom:14px">这个项目是怎么做出来的</h3>
+        <div class="card" style="margin-bottom:14px">
+          <span class="k">方式</span>
+          <h3>AI 辅助，全程跟进</h3>
+          <p>
+            我是大一新生，入学前没有编程基础。游戏和这个展示站都是在 AI 编程助手的协助下完成的：
+            我负责提出想法、确定范围、逐页验收；代码由 AI 生成，我跟着读懂，再把要改的地方讲清楚。
+          </p>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <span class="k">内容</span>
+          <h3>地图 · 立绘 · 关卡</h3>
+          <p>
+            项目里主要做了三块工作：14 张像素地图的绘制与碰撞区标定、34 张人物立绘的生成与统一、
+            以及五幕关卡的空间设计——包括把黄海海战从陆地场景改成只剩一条甲板的海洋地图。
+          </p>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <span class="k">本站</span>
+          <h3>四个页面，原生三件套</h3>
+          <p>
+            四个页面、一份样式表、一份脚本，只用 HTML / CSS / 原生 JS，没有框架、没有构建工具。
+            配色取自游戏本身：墨蓝底、暗红、米黄与金色。
+          </p>
+        </div>
+        <div class="card">
+          <span class="k">统计</span>
+          <h3>从 10 月 27 日到 12 月 13 日</h3>
+          <p>
+            有效工作时长约 41.6 小时，共 110 个工作段；仓库累计 1590 个文件有内容写入。
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="idx">联系 / LINK</span>
+      <h2>在线地址</h2>
+    </div>
+    <table class="data reveal">
+      <caption>课程作业交付信息</caption>
+      <thead>
+        <tr><th>项目</th><th>地址 / 说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>游戏本体</td><td><a href="http://39.103.58.244/game/" target="_blank" rel="noopener">http://39.103.58.244/game/</a></td></tr>
+        <tr><td>本展示站</td><td><a href="http://39.103.58.244/showcase/" target="_blank" rel="noopener">http://39.103.58.244/showcase/</a></td></tr>
+        <tr><td>课程</td><td>软件工程专业导论</td></tr>
+        <tr><td>答辩</td><td>第十五周 · 周四 13:00 · 105 教室 · 每人 5 分钟</td></tr>
+        <tr><td>署名</td><td>【班级】·【姓名】·【学号】</td></tr>
+      </tbody>
+    </table>
+    <p class="small reveal" style="margin-top:18px">
+      说明：本页引用的游戏画面为项目实机截图，非美术概念图；页脚统计数字取自仓库当前文件与工作记录脚本的输出。
+    </p>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <span>《党史像素 RPG · 觉醒年代》项目展示站 · 软件工程专业导论课程作业</span>
+    <span><a href="index.html">回到首页 ↑</a></span>
+  </div>
+</footer>
+
+<button class="to-top" aria-label="返回顶部">↑</button>
+<script src="assets/js/main.js"></script>
+</body>
+</html>

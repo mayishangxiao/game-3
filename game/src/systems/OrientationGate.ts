@@ -26,6 +26,8 @@ export interface GateState {
   map?: (cx: number, cy: number) => { x: number; y: number };
   /** 地址参数快照（E2E 要按模式分支，不能在脚本里猜） */
   url: { rot: boolean; hint: boolean };
+  /** 是否被识别为桌面端（鼠标 / 触控板）：桌面永不 CSS 旋转，只提示拉宽窗口 */
+  desktop: boolean;
 }
 
 const ROT_CLASS = 'rot';
@@ -53,6 +55,19 @@ function viewport(): { width: number; height: number } {
   const w = vv && vv.width > 0 ? vv.width : window.innerWidth;
   const h = vv && vv.height > 0 ? vv.height : window.innerHeight;
   return { width: Math.round(w), height: Math.round(h) };
+}
+
+/**
+ * 桌面端（鼠标 / 触控板）判定：主指针是 fine 且支持 hover。
+ *
+ * 为什么需要它（v4.6）：桌面浏览器窗口一旦被拉成「高 > 宽」（没最大化、分屏、
+ * 或者竖屏显示器），旧逻辑会把它当成手机竖屏，点开始以后把整个画面 CSS 转 90°。
+ * 桌面上没人会「把显示器横过来」，正确做法是不转、提示把窗口拉宽。
+ * 手机 / 平板主指针是 coarse，`(hover: hover)` 也不成立，仍然走原来的自动横屏。
+ */
+function isDesktopLike(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 }
 
 /** 旋转兜底：把容器尺寸设成「宽=视口高、高=视口宽」，再用 CSS 转 90° 铺满屏幕。 */
@@ -213,8 +228,10 @@ export function installStartGate(game: Phaser.Game): GateState {
   //     锁不动（iOS Safari / 微信内核）或锁完还是竖的 → CSS 把容器转 90° 铺满。
   //   用户把手机横过来 / 自检不过 → wantLandscape = false，画面回到原生横屏。
   // 开关：`?rot=1` 强制 CSS 旋转（调试旧链路）；`?norot=1` 完全不转，只弹「请把手机横过来」。
+  // 桌面端默认等同 norot（只提示窗口拉宽，绝不 CSS 转 90°）——手机端不受影响。
+  const desktop = isDesktopLike();
   const rotMode: 'auto' | 'force' | 'hint' =
-    params.get('rot') === '1' ? 'force' : params.get('norot') === '1' ? 'hint' : 'auto';
+    params.get('rot') === '1' ? 'force' : params.get('norot') === '1' || desktop ? 'hint' : 'auto';
   // 自检只许做一次：兜底被关掉之后画布恢复普通布局，再拿它跑一次几何检查必然误判。
   let sanityChecked = false;
   const state: GateState = {
@@ -224,6 +241,7 @@ export function installStartGate(game: Phaser.Game): GateState {
     rotated: false,
     wantLandscape: false,
     url: { rot: params.get('rot') === '1', hint: params.get('norot') === '1' },
+    desktop,
   };
   /** auto 模式下锁屏失败后是否允许 CSS 兜底；自检不过就永久关掉 */
   let rotationBlocked = rotMode === 'hint';
@@ -245,6 +263,16 @@ export function installStartGate(game: Phaser.Game): GateState {
   const updateHint = (): void => {
     const hint = document.getElementById('rotate-hint');
     if (!hint) return;
+    // 桌面端的提示文案换成「把窗口拉宽」：桌上没有「把手机横过来」这回事。
+    if (desktop) {
+      const title = hint.querySelector('.rh-title');
+      const p = hint.querySelector('p');
+      if (title && title.textContent !== '窗 口 太 窄') title.textContent = '窗 口 太 窄';
+      if (p && p.dataset.desktopHint !== '1') {
+        p.innerHTML = '把浏览器窗口拉宽或最大化<br />宽度大于高度就能正常显示';
+        p.dataset.desktopHint = '1';
+      }
+    }
     hint.classList.toggle(
       'show',
       isPortrait(viewport()) && !state.rotated && !gateCovering() && state.tapped,
@@ -332,8 +360,9 @@ export function installStartGate(game: Phaser.Game): GateState {
   };
 
   const begin = async (): Promise<void> => {
-    // 桌面端（本来就横屏）不做全屏，免得测试与日常浏览被打扰
-    if (isPortrait(viewport())) {
+    // 桌面端（本来就横屏）不做全屏，免得测试与日常浏览被打扰；
+    // 桌面窗口太窄也不要试图全屏 / 锁屏，只提示拉宽窗口（v4.6）。
+    if (!desktop && isPortrait(viewport())) {
       try {
         if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
           await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
@@ -369,7 +398,8 @@ export function installStartGate(game: Phaser.Game): GateState {
     state.tapped = true;
     // 「点一下屏幕就横」：这一下点下去就立刻要求横屏，并把旋转同步做完——
     // begin() 里的全屏/锁屏是异步的，等它回来才转的话，竖屏下会先看到几帧正立的画面再突然翻过去。
-    state.wantLandscape = true;
+    // 桌面端不要求横屏（永不 CSS 旋转，只提示把窗口拉宽）；手机端照旧。
+    state.wantLandscape = !desktop;
     (window as unknown as { __tapGatePending?: boolean }).__tapGatePending = false;
     // 记一笔「引导层已经点过了」：标题页的「重新开始」走的是 scene.restart()，不重新加载页面
     // （见 BootScene.GATE_SKIP_KEY），BootScene 下次起来要靠它把引导层收掉，否则新画出来的

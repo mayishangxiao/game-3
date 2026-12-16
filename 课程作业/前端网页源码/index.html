@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>觉醒年代 · 党史像素 RPG 项目展示站</title>
+  <meta name="description" content="《党史像素 RPG · 序章：觉醒年代 1840—1912》项目展示页：五幕章节、玩法系统、技术实现与开发历程。">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+<!-- ===== 顶部导航 ===== -->
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><span class="dot"></span>觉醒年代 · 项目站</a>
+    <button class="nav-toggle" aria-label="展开菜单" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="nav-links">
+      <a href="index.html" class="is-active">首页</a>
+      <a href="game.html">玩法</a>
+      <a href="tech.html">技术</a>
+      <a href="about.html">关于</a>
+      <a class="nav-cta" href="http://39.103.58.244/game/" target="_blank" rel="noopener">在线试玩</a>
+    </nav>
+  </div>
+</header>
+
+<!-- ===== 首屏 ===== -->
+<section class="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-veil"></div>
+
+  <div class="wrap hero-inner">
+    <span class="tag">序章 · 觉醒年代 · 1840—1912</span>
+    <h1>八十年的<br><em>找路</em></h1>
+    <p class="hero-sub">
+      一款以中国近代史为题材的横版像素 RPG。玩家不是旁观者，而是被写进历史的普通人：
+      在虎门搬过烟箱，在天京分过粮草，在定远舰甲板上挨过炮，最后在武昌城头听见那一声枪响。
+    </p>
+    <div class="hero-actions">
+      <a class="btn" href="http://39.103.58.244/game/" target="_blank" rel="noopener">进入游戏 →</a>
+      <a class="btn btn-ghost" href="game.html">先看玩法</a>
+    </div>
+
+    <div class="hero-stats">
+      <div>
+        <b><span class="n" data-count="5">5</span><span class="u">幕</span></b>
+        <span class="l">1840—1912 顺时序推进</span>
+      </div>
+      <div>
+        <b><span class="n" data-count="14">14</span><span class="u">张</span></b>
+        <span class="l">手绘像素地图</span>
+      </div>
+      <div>
+        <b><span class="n" data-count="34">34</span><span class="u">位</span></b>
+        <span class="l">历史人物立绘</span>
+      </div>
+      <div>
+        <b><span class="n" data-count="900">900</span><span class="u">+</span></b>
+        <span class="l">自动化测试断言</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 项目概览 ===== -->
+<section class="section">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="idx">01 / 概览</span>
+      <h2>把“国运”做成一条能看见的血条</h2>
+    </div>
+
+    <p class="lead reveal">
+      整部作品只有一条主线数值：国运。它从 100 开始，每打完一幕掉一截，到 1911 年归零。
+      玩家在每一幕里做的选择、打的仗、分的粮，都会折算成这条血条上的刻度——
+      历史不是背景板，而是可以感知的损耗。
+    </p>
+
+    <div class="grid-3">
+      <article class="card reveal">
+        <span class="k">叙事</span>
+        <h3>五幕顺时序</h3>
+        <p>鸦片战争、太平天国、洋务运动、戊戌变法、辛亥革命，五幕按年份排开，中间不跳段、不倒叙。</p>
+      </article>
+      <article class="card reveal">
+        <span class="k">玩法</span>
+        <h3>四种关卡形态</h3>
+        <p>横版战斗、资源经营、海战炮击、剧情抉择交替出现，同一套操作逻辑里换四种压力来源。</p>
+      </article>
+      <article class="card reveal">
+        <span class="k">工程</span>
+        <h3>数据驱动</h3>
+        <p>数值、事件、对话、地图全部放在 JSON 里，改内容不动代码，测试守住引用关系。</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 五幕长廊 ===== -->
+<section class="section" id="acts">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="idx">02 / 章节</span>
+      <h2>五道门，一条越走越薄的血条</h2>
+    </div>
+    <p class="lead reveal">点开任意一幕，看它发生在哪一年、在哪里、把国运压到多少。</p>
+
+    <div class="acts reveal">
+      <button class="act" data-act="act1" aria-expanded="true">
+        <span class="no">第一幕</span>
+        <h3>鸦片战争</h3>
+        <span class="year">1840 · 国运 70</span>
+        <span class="pat" style="--v:70"></span>
+      </button>
+      <button class="act" data-act="act2" aria-expanded="false">
+        <span class="no">第二幕</span>
+        <h3>太平天国运动</h3>
+        <span class="year">1851 · 国运 55</span>
+        <span class="pat" style="--v:55"></span>
+      </button>
+      <button class="act" data-act="act3" aria-expanded="false">
+        <span class="no">第三幕</span>
+        <h3>洋务运动</h3>
+        <span class="year">1861 · 国运 35</span>
+        <span class="pat" style="--v:35"></span>
+      </button>
+      <button class="act" data-act="act4" aria-expanded="false">
+        <span class="no">第四幕</span>
+        <h3>戊戌变法</h3>
+        <span class="year">1898 · 国运 25</span>
+        <span class="pat" style="--v:25"></span>
+      </button>
+      <button class="act" data-act="act5" aria-expanded="false">
+        <span class="no">第五幕</span>
+        <h3>辛亥革命</h3>
+        <span class="year">1911 · 国运 0</span>
+        <span class="pat" style="--v:0"></span>
+      </button>
+      <div class="act-detail open"></div>
+    </div>
+
+    <div class="progress-panel reveal" style="margin-top:26px">
+      <h3>本机阅读进度</h3>
+      <p class="small">你点开过哪几幕，浏览器会记在本机（localStorage），关掉再回来还在。</p>
+      <div class="bar"><i id="actProgress"></i></div>
+      <div class="progress-tags"><span class="small" id="actCount">0 / 5 幕</span></div>
+      <button class="reset" id="resetActs">清空进度</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 截图 ===== -->
+<section class="section">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="idx">03 / 画面</span>
+      <h2>16 位像素下的近代中国</h2>
+    </div>
+
+    <div class="shots reveal">
+      <figure class="shot">
+        <img src="assets/img/hub.png" alt="章节长廊：鸦片战争与太平天国两道幕门" width="859" height="626">
+        <figcaption>
+          <span><b>章节长廊</b> · 五幕按年份排列，门上的年份就是开战年份</span>
+          <span class="small">第 1—2 幕</span>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ===== CTA ===== -->
+<section class="section">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="idx">04 / 试玩</span>
+      <h2>现在就能玩，不用下载</h2>
+    </div>
+    <p class="lead reveal">纯前端网页，点开即玩。键盘 WASD 移动、J 攻击、K 技能、L 闪避、P 暂停、E 交互。</p>
+    <div class="hero-actions reveal">
+      <a class="btn" href="http://39.103.58.244/game/" target="_blank" rel="noopener">打开游戏 →</a>
+      <a class="btn btn-ghost" href="tech.html">看技术实现</a>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 页脚 ===== -->
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <span>《党史像素 RPG · 觉醒年代》项目展示站 · 软件工程专业导论课程作业</span>
+    <span>游戏地址：<a href="http://39.103.58.244/game/" target="_blank" rel="noopener">39.103.58.244/game</a></span>
+  </div>
+</footer>
+
+<button class="to-top" aria-label="返回顶部">↑</button>
+<script src="assets/js/main.js"></script>
+</body>
+</html>

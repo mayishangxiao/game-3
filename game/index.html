@@ -194,6 +194,15 @@
           display: block;
         }
       }
+      /* 桌面端（鼠标 / 触控板）：不显示「横屏」按钮与「点一下自动横屏」提示。
+         桌面窗口再窄也只提示把窗口拉宽，绝不把画面 CSS 转 90°（v4.6）；
+         手机 / 平板的主指针是 coarse，不命中这条媒体查询，行为保持原样。 */
+      @media (hover: hover) and (pointer: fine) {
+        #tap-gate .tg-rot,
+        #tap-gate .tg-tip {
+          display: none !important;
+        }
+      }
       @keyframes pulse {
         0%,
         100% {

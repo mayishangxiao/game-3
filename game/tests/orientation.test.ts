@@ -130,3 +130,44 @@ describe('界面层级顺序（v2.9.3）', () => {
     expect(uiSrc).toContain('if (this.dialogueHiddenByPause) showDialogue()');
   });
 });
+
+/**
+ * 桌面端不旋转画面（v4.6）。
+ *
+ * 用户反馈「电脑打开游戏画面是旋转 90 度的」：桌面浏览器窗口被拉成「高 > 宽」
+ * （没最大化 / 分屏 / 竖屏显示器）时，旧逻辑会把它当手机竖屏，点开始后 CSS 转 90°。
+ * 现在桌面只提示把窗口拉宽；手机端（pointer: coarse）的自动横屏兜底保持原样。
+ */
+describe('桌面端不旋转画面，手机端保持原样（v4.6）', () => {
+  const ROOT = process.cwd();
+  const gate = readFileSync(join(ROOT, 'src/systems/OrientationGate.ts'), 'utf8');
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+
+  it('用 hover:hover + pointer:fine 识别桌面，桌面默认等同 hint 模式', () => {
+    expect(gate).toContain("matchMedia('(hover: hover) and (pointer: fine)')");
+    expect(gate).toContain("params.get('norot') === '1' || desktop ? 'hint' : 'auto'");
+    expect(gate).toContain('if (!desktop && isPortrait(viewport()))');
+    expect(gate).toContain('desktop,');
+  });
+
+  it('桌面端不请求横屏，窗口太窄时提示拉宽窗口', () => {
+    expect(gate).toContain('state.wantLandscape = !desktop;');
+    expect(gate).toContain("title.textContent !== '窗 口 太 窄'");
+    expect(gate).toContain('p.dataset.desktopHint');
+    expect(gate).toContain('把浏览器窗口拉宽或最大化');
+  });
+
+  it('桌面端隐藏「横屏」按钮与「点一下自动横屏」提示，手机 CSS 不动', () => {
+    expect(html).toContain('@media (hover: hover) and (pointer: fine)');
+    expect(html).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{[\s\S]*?#tap-gate \.tg-rot,[\s\S]*?#tap-gate \.tg-tip/);
+    // 手机竖屏仍会显示横屏按钮与自动横屏提示
+    expect(html).toContain('@media (orientation: portrait)');
+    expect(html).toContain('请 横 屏');
+  });
+
+  it('手机端的自动旋转兜底仍在：点开始后竖屏且锁不上就 CSS 旋转', () => {
+    expect(gate).toContain("rotMode === 'force' || ((state.tapped || !gateCovering() || gateRotated) && !rotationBlocked)");
+    expect(gate).toContain('(state.wantLandscape && portrait)');
+    expect(gate).toContain('lock(\'landscape\')');
+  });
+});
